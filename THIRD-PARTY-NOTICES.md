@@ -8,8 +8,9 @@ licence.
   author. <https://github.com/derfsss/tabletop-kit>
 - **SDL 3** (Simple DirectMedia Layer): zlib License.
   <https://www.libsdl.org/> · <https://github.com/libsdl-org/SDL/blob/main/LICENSE.txt>
-  On Windows and Linux the program links SDL dynamically; on AmigaOS 4 it is
-  linked statically.
+  On Windows it is built from the SDL 3.4.20 release source and linked into
+  the program, without the system iconv; on Linux the system's SDL is used;
+  on AmigaOS 4 it is linked statically.
 - **DejaVu Sans** and **DejaVu Sans Bold** fonts: Bitstream Vera licence,
   with the DejaVu changes in the public domain. Glyphs from these fonts are
   rendered into the font atlases (`font*.qoi`, from tabletop-kit) and into
@@ -20,18 +21,16 @@ licence.
 
 ## Windows builds
 
-A Windows build made with MSYS2 (UCRT64) is dynamically linked with these
-runtime libraries, unmodified. Any package that ships them must include
-these notices:
+`CardTable.exe` is linked statically with these parts of the MSYS2 (UCRT64)
+toolchain, unmodified:
 
-| File | Project | Licence |
+| Part | Project | Licence |
 |---|---|---|
-| `libgcc_s_seh-1.dll`, `libstdc++-6.dll` | GCC runtime libraries | GPL-3.0 with the GCC Runtime Library Exception |
-| `libwinpthread-1.dll` | mingw-w64 winpthreads | MIT and BSD-style licences |
-| `libiconv-2.dll` | GNU libiconv | LGPL-2.1-or-later |
+| libgcc, libstdc++ | GCC runtime libraries | GPL-3.0 with the GCC Runtime Library Exception |
+| winpthreads | mingw-w64 | MIT and BSD-style licences |
 
-Their source code is available from their projects
-(<https://gcc.gnu.org/>, <https://www.mingw-w64.org/>,
-<https://www.gnu.org/software/libiconv/>) and from MSYS2
-(<https://packages.msys2.org/>). Because `libiconv-2.dll` is a separate,
-dynamically linked library, it may be replaced with a compatible build.
+The GCC Runtime Library Exception allows this without applying the GPL to
+Card Table. The winpthreads licences ask that their copyright notices
+accompany binary copies; they are at
+<https://github.com/mingw-w64/mingw-w64/blob/master/mingw-w64-libraries/winpthreads/COPYING>.
+No LGPL library (such as libiconv) is linked in.

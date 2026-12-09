@@ -15,6 +15,27 @@ endif()
 option(CARDTABLE_HEADLESS "Build only the games and the tests (no SDL)" OFF)
 set(TABLETOP_HEADLESS ${CARDTABLE_HEADLESS} CACHE BOOL "" FORCE)
 set(TABLETOP_KIT_TESTS OFF CACHE BOOL "" FORCE)
+# On Windows SDL 3 and the C++ runtime are linked into CardTable.exe, so the
+# program folder holds nothing but the program (and its folders). SDL is
+# built from its release source for this, without the system iconv: SDL's own
+# character conversion is used, so no LGPL library is linked in. To build
+# offline, set FETCHCONTENT_SOURCE_DIR_SDL3 to an unpacked SDL3-3.4.20.
+if(WIN32 AND NOT CARDTABLE_HEADLESS AND NOT TARGET SDL3::SDL3)
+  include(FetchContent)
+  set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+  set(SDL_STATIC ON CACHE BOOL "" FORCE)
+  set(SDL_SYSTEM_ICONV OFF CACHE BOOL "" FORCE)
+  set(SDL_LIBICONV OFF CACHE BOOL "" FORCE)
+  set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+  set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+  set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
+  FetchContent_Declare(SDL3
+    URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20.tar.gz
+    URL_HASH SHA256=f3bb06f55bed9557227a700af2ea62e49497ebdf58037732a731a5fb3ef8581f
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+  FetchContent_MakeAvailable(SDL3)
+endif()
+
 # Shared code (git submodule): run `git submodule update --init` after cloning.
 add_subdirectory(kit)
 
@@ -51,6 +72,15 @@ endif()
 if(NOT CARDTABLE_HEADLESS)
   file(GLOB CARDTABLE_UI_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/ui/*.cpp)
   add_executable(cardtable src/main.cpp ${CARDTABLE_UI_SOURCES})
+  # The program gets a folder of its own in the build: CardTable/ holds the
+  # program, its icon (Linux, AmigaOS) and its assets folder; the saves and
+  # settings folders are made there when it first runs.
+  set(CARDTABLE_PROGDIR ${CMAKE_BINARY_DIR}/CardTable)
+  set_target_properties(cardtable PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CARDTABLE_PROGDIR})
+  foreach(cfg Debug Release RelWithDebInfo MinSizeRel)
+    string(TOUPPER ${cfg} CFG)
+    set_target_properties(cardtable PROPERTIES RUNTIME_OUTPUT_DIRECTORY_${CFG} ${CARDTABLE_PROGDIR})
+  endforeach()
   target_link_libraries(cardtable PRIVATE cardtablecore tabletop::ui)
   target_compile_options(cardtable PRIVATE -Wall -Wextra)
   # The program is CardTable.exe on Windows, CardTable on AmigaOS and
@@ -75,11 +105,24 @@ if(NOT CARDTABLE_HEADLESS)
   target_include_directories(cardtable PRIVATE ${CMAKE_BINARY_DIR}/generated)
   if(WIN32)
     set_target_properties(cardtable PROPERTIES WIN32_EXECUTABLE $<CONFIG:Release>)
+    # The icon (packaging/windows/icon.ico, from tools/art/make_icon.py) is
+    # built into the program; everything else is linked in statically.
+    enable_language(RC)
+    target_sources(cardtable PRIVATE packaging/windows/cardtable.rc)
+    target_link_options(cardtable PRIVATE -static)
   endif()
   if(AMIGAOS4)
     target_compile_definitions(cardtable PRIVATE CARDTABLE_AMIGAOS4=1)
   endif()
-  # assets/ next to the program: the kit's fonts, the card art, the rules.
+  # assets/ next to the program: the kit's fonts, the card art, the rules;
+  # and the program's icon file where the system uses one.
+  if(AMIGAOS4)
+    add_custom_command(TARGET cardtable POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/packaging/amigaos4/CardTable.info ${CARDTABLE_PROGDIR}/CardTable.info)
+  elseif(NOT WIN32)
+    add_custom_command(TARGET cardtable POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/packaging/linux/cardtable.png ${CARDTABLE_PROGDIR}/cardtable.png)
+  endif()
   add_custom_command(TARGET cardtable POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${TABLETOP_KIT_DIR}/assets $<TARGET_FILE_DIR:cardtable>/assets
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:cardtable>/assets

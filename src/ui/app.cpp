@@ -156,14 +156,20 @@ App::~App() = default;
 bool App::init(SDL_Window* w, SDL_Renderer* r, const std::string& prefOverride) {
     window_ = w;
     const char* base = SDL_GetBasePath();
-    assetRoot = std::string(base ? base : "") + "assets/";
-    if (!prefOverride.empty()) {
-        prefDir = prefOverride;
-        if (prefDir.back() != '/' && prefDir.back() != '\\') prefDir += '/';
-    } else {
-        char* p = SDL_GetPrefPath("", "Card Table");
-        prefDir = p ? p : "";
-        SDL_free(p);
+    const std::string progDir = base ? base : "";
+    assetRoot = progDir + "assets/";
+    // Saves and settings go in folders beside the program (or in --prefs
+    // FOLDER for test runs). If the program's folder can't be written to
+    // (installed read-only), they go in the user's folder instead.
+    std::string root = prefOverride.empty() ? progDir : prefOverride;
+    if (!root.empty() && root.back() != '/' && root.back() != '\\') root += '/';
+    if (!makeFolders(root)) {
+        if (char* p = SDL_GetPrefPath("", "Card Table")) {
+            SDL_Log("Can't write to %s; keeping saves and settings in %s", root.c_str(), p);
+            root = p;
+            SDL_free(p);
+            makeFolders(root);
+        }
     }
     const bool ok = gfx.init(r, assetRoot);
     gfx.theme.button = {28, 74, 46};
@@ -188,8 +194,23 @@ std::string App::readText(const std::string& path) const {
 }
 
 bool App::writeText(const std::string& path, const std::string& text) const {
-    if (prefDir.empty()) return false;
+    if (path.empty()) return false;
     return SDL_SaveFile(path.c_str(), text.data(), text.size());
+}
+
+// Creates root/saves and root/settings when missing; true when both can be
+// written to.
+bool App::makeFolders(const std::string& root) {
+    savesDir = root + "saves/";
+    settingsDir = root + "settings/";
+    bool ok = SDL_CreateDirectory(savesDir.c_str()) && SDL_CreateDirectory(settingsDir.c_str());
+    if (ok) {
+        // Check it can really be written to.
+        const std::string probe = settingsDir + ".write-test";
+        ok = SDL_SaveFile(probe.c_str(), "x", 1);
+        SDL_RemovePath(probe.c_str());
+    }
+    return ok;
 }
 
 std::string App::rulesText(const std::string& gameId) const {
@@ -197,8 +218,41 @@ std::string App::rulesText(const std::string& gameId) const {
     return t.empty() ? std::string("The rules for this game are missing (assets/rules/") + gameId + ".md)." : t;
 }
 
+// A game's own settings file: "seat <ai> <level> <name>" lines, then
+// "options <n> v...".
+void App::loadGamePrefs(const std::string& id, const std::string& text) {
+    std::istringstream in(text);
+    std::string line;
+    GamePrefs p;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        std::istringstream ss(line);
+        std::string w;
+        ss >> w;
+        if (w == "seat") {
+            SeatSetup s;
+            int ai = 0;
+            ss >> ai >> s.level;
+            std::getline(ss, s.name);
+            if (!s.name.empty() && s.name[0] == ' ') s.name.erase(0, 1);
+            s.ai = ai != 0;
+            s.level = std::clamp(s.level, 1, 3);
+            p.seats.push_back(s);
+        } else if (w == "options") {
+            int k = 0;
+            ss >> k;
+            for (int i = 0, v = 0; i < k && (ss >> v); ++i) p.options.push_back(v);
+        }
+    }
+    settings.games[id] = p;
+}
+
 void App::loadSettings() {
-    std::istringstream in(readText(prefDir + "settings.txt"));
+    for (const GameInfo* g : allGames()) {
+        const std::string t = readText(settingsDir + g->id + ".cfg");
+        if (!t.empty()) loadGamePrefs(g->id, t);
+    }
+    std::istringstream in(readText(settingsDir + "cardtable.cfg"));
     std::string line;
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
@@ -214,33 +268,6 @@ void App::loadSettings() {
         else if (key == "name") {
             std::getline(ls, settings.playerName);
             if (!settings.playerName.empty() && settings.playerName[0] == ' ') settings.playerName.erase(0, 1);
-        } else if (key == "game") {
-            // game <id> <n> then n lines "seat <ai> <level> <name>", then "options <k> v..."
-            std::string id;
-            int n = 0;
-            ls >> id >> n;
-            GamePrefs p;
-            for (int i = 0; i < n && std::getline(in, line); ++i) {
-                if (!line.empty() && line.back() == '\r') line.pop_back();
-                std::istringstream ss(line);
-                std::string w;
-                SeatSetup s;
-                int ai = 0;
-                ss >> w >> ai >> s.level;
-                std::getline(ss, s.name);
-                if (!s.name.empty() && s.name[0] == ' ') s.name.erase(0, 1);
-                s.ai = ai != 0;
-                s.level = std::clamp(s.level, 1, 3);
-                p.seats.push_back(s);
-            }
-            if (std::getline(in, line)) {
-                std::istringstream ss(line);
-                std::string w;
-                int k = 0;
-                ss >> w >> k;
-                for (int i = 0, v = 0; i < k && (ss >> v); ++i) p.options.push_back(v);
-            }
-            settings.games[id] = p;
         }
     }
     settings.aiSpeed = std::clamp(settings.aiSpeed, 0, 3);
@@ -253,14 +280,17 @@ void App::saveSettings() {
     o << "lastgame " << settings.lastGame << "\nspeed " << settings.aiSpeed << "\neffects " << settings.effects
       << "\nfullscreen " << (settings.fullscreen ? 1 : 0) << "\nvsync " << (settings.vsync ? 1 : 0)
       << "\nsummaries " << settings.summaries << "\nname " << settings.playerName << "\n";
+    writeText(settingsDir + "cardtable.cfg", o.str());
+    // Each game's players and rule options in its own file.
     for (const auto& [id, p] : settings.games) {
-        o << "game " << id << ' ' << p.seats.size() << '\n';
-        for (const SeatSetup& s : p.seats) o << "seat " << (s.ai ? 1 : 0) << ' ' << s.level << ' ' << s.name << '\n';
-        o << "options " << p.options.size();
-        for (int v : p.options) o << ' ' << v;
-        o << '\n';
+        std::ostringstream g;
+        for (const SeatSetup& s : p.seats) g << "seat " << (s.ai ? 1 : 0) << ' ' << s.level << ' ' << s.name << '\n';
+        g << "options " << p.options.size();
+        for (int v : p.options) g << ' ' << v;
+        g << '\n';
+        const std::string path = settingsDir + id + ".cfg";
+        if (readText(path) != g.str()) writeText(path, g.str());
     }
-    writeText(prefDir + "settings.txt", o.str());
 }
 
 GamePrefs& App::prefsFor(const GameInfo& g) {
@@ -443,7 +473,7 @@ void App::launchNow(const Setup& s) {
 void App::resumeGame(std::unique_ptr<Match> m) {
     settings.lastGame = m->setup().game;
     saveSettings();
-    writeText(autosavePath(), saveMatch(*m));
+    writeText(savePath(m->setup().game), saveMatch(*m));
     table_ = std::make_unique<TableScreen>(*this, std::move(m));
 }
 
@@ -619,23 +649,15 @@ void App::drawLauncher() {
         }
     }
 
-    // Bottom row: continue, settings, quit.
-    const std::string saved = readText(autosavePath());
-    std::unique_ptr<Match> resume;
-    if (!saved.empty()) {
+    // Bottom row: continue (the chosen game's save), settings, quit.
+    const std::string saved = sel->create ? readText(savePath(sel->id)) : std::string();
+    if (!saved.empty() && gfx.button(in, 30, 672, 230, 36, "Continue " + sel->name, true, true)) {
         std::string err;
-        std::istringstream ss(saved);
-        std::string w, ver, gw, gid;
-        ss >> w >> ver >> gw >> gid;
-        const GameInfo* sg = findGame(gid);
-        if (sg && gfx.button(in, 30, 672, 230, 36, "Continue " + sg->name, true, true)) {
-            resume = loadMatch(saved, &err);
-            if (resume) {
-                resumeGame(std::move(resume));
-                return;
-            }
-            message_ = "The saved game could not be loaded: " + err;
+        if (auto resume = loadMatch(saved, &err)) {
+            resumeGame(std::move(resume));
+            return;
         }
+        message_ = "The saved game could not be loaded: " + err;
     }
     if (gfx.button(in, 290, 672, 180, 36, "Settings")) openSettings();
     gfx.text(std::string("Computer speed: ") + kSpeeds[settings.aiSpeed], 486, 682, kDimText, Font::Small);

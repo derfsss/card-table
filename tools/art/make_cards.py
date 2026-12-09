@@ -268,13 +268,23 @@ def suit_icon(suit, fonts, size=36):
 
 def icon(fonts, size=256):
     """Program icon: a fanned ace of spades over two cards."""
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    # Drawn at 1024 and scaled down; the fan fits inside the square.
+    big = 1024
+    img = Image.new("RGBA", (big, big), (0, 0, 0, 0))
     cards = [face("K", 2, fonts), face("Q", 1, fonts), face("A", 3, fonts)]
+    ch = int(big * 0.70)
+    cw = int(ch * W / H)
     for i, c in enumerate(cards):
-        c = c.resize((int(W * 1.15), int(H * 1.15)), Image.LANCZOS).rotate(18 - i * 18, expand=True,
-                                                                           resample=Image.BICUBIC)
-        img.alpha_composite(c, (int(size / 2 - c.width / 2 + (i - 1) * 34), int(size / 2 - c.height / 2 + 6)))
-    return img
+        c = c.resize((cw, ch), Image.LANCZOS).rotate(16 - i * 16, expand=True, resample=Image.BICUBIC)
+        img.alpha_composite(c, (int(big / 2 - c.width / 2 + (i - 1) * big * 0.17), int(big / 2 - c.height / 2)))
+    box = img.getbbox()
+    if box:  # centre the fan and leave a small margin
+        img = img.crop(box)
+        side = int(max(img.width, img.height) * 1.04)
+        sq = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+        sq.alpha_composite(img, ((side - img.width) // 2, (side - img.height) // 2))
+        img = sq
+    return img.resize((size, size), Image.LANCZOS)
 
 
 def find_font(name, given):

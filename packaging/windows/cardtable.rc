@@ -1,0 +1,2 @@
+// The program icon (Explorer, the task bar), from tools/art/make_icon.py.
+1 ICON "icon.ico"

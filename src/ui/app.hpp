@@ -67,7 +67,9 @@ public:
     tabletop::Input in;
     tabletop::Audio audio;
     Settings settings;
-    std::string prefDir;
+    // Where saves and settings live: the folders "saves" and "settings" in
+    // the program's folder (created at startup when missing).
+    std::string savesDir, settingsDir;
 
     // Debugging and screenshots: --shot FILE SECONDS saves the screen (BMP)
     // and quits; --demo / --play start a game straight away.
@@ -76,7 +78,8 @@ public:
     void debugStart(const std::string& game, std::uint64_t seed, bool allComputer, int speed, int seats);
 
     void saveSettings();
-    std::string autosavePath() const { return prefDir + "autosave.txt"; }
+    // Each game's own save: saves/<game id>.sav.
+    std::string savePath(const std::string& gameId) const { return savesDir + gameId + ".sav"; }
     std::string readText(const std::string& path) const;
     bool writeText(const std::string& path, const std::string& text) const;
     // Rules text for the "How to play" panel (assets/rules/<id>.md).
@@ -85,6 +88,8 @@ public:
 
 private:
     void loadSettings();
+    void loadGamePrefs(const std::string& id, const std::string& text);
+    bool makeFolders(const std::string& root);
     void drawLauncher();
     GamePrefs& prefsFor(const GameInfo& g);
     void drawSeats(const GameInfo& g, GamePrefs& p, float x, float y);

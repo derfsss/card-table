@@ -264,11 +264,11 @@ void TableScreen::applyAction(const Action& a) {
 
 void TableScreen::finished() {
     dirty_ = false;
-    if (!tutorial_) std::remove(app_.autosavePath().c_str());
+    if (!tutorial_) std::remove(app_.savePath(m_->setup().game).c_str());
 }
 
 void TableScreen::flush() {
-    if (dirty_ && !m_->over() && !tutorial_) app_.writeText(app_.autosavePath(), saveMatch(*m_));
+    if (dirty_ && !m_->over() && !tutorial_) app_.writeText(app_.savePath(m_->setup().game), saveMatch(*m_));
     dirty_ = false;
     if (soundTurn_) app_.play(kSfxTurn);
     else if (soundCard_) app_.play(kSfxCard);
@@ -285,7 +285,7 @@ void TableScreen::undo() {
     lastShownPause_ = m_->pauseId();
     sel_.clear();
     resultShown_ = false;
-    app_.writeText(app_.autosavePath(), saveMatch(*m_));
+    app_.writeText(app_.savePath(m_->setup().game), saveMatch(*m_));
 }
 
 void TableScreen::runComputers(double dt) {
