@@ -73,7 +73,10 @@ struct TestDeal {
 std::unique_ptr<Match> makeGinRummyTest(const Setup& s, const TestDeal& d);
 std::unique_ptr<Match> makeRummy500Test(const Setup& s, const TestDeal& d);
 std::unique_ptr<Match> makeCanastaTest(const Setup& s, const TestDeal& d);
-// The running score of a seat (Gin, Rummy 500) or a side (Canasta: 0 or 1...).
-int testScore(const Match& m, int who);
+// The running score of a seat (Gin, Rummy 500) or a side (Canasta: the
+// side of that seat). 0 for another game.
+int ginTestScore(const Match& m, int seat);
+int rummy500TestScore(const Match& m, int seat);
+int canastaTestScore(const Match& m, int seat);
 
 } // namespace ct::rummy
