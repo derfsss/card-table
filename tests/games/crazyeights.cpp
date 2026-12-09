@@ -64,12 +64,19 @@ void derfTests(const GameInfo& g) {
     CHECK(m->apply({kPlay, 0, {C(7, kHearts)}}));
     CHECK(m->waitingOn() == std::vector<int>{2});
     // An Ace reverses (four players): after C's Ace, B plays next.
-    q.hands = {{C(3, kSpades), C(3, kClubs)}, {C(9, kHearts), C(9, kClubs)},
+    q.hands = {{C(3, kSpades), C(3, kClubs)}, {C(kAce, kClubs), C(9, kClubs)},
                {C(kAce, kHearts), C(5, kClubs)}, {C(6, kHearts), C(6, kClubs)}};
     q.turn = 2;
     m = shedding::crazyEightsAt(s, q);
     CHECK(m->apply({kPlay, 2, {C(kAce, kHearts)}}));
     CHECK(m->waitingOn() == std::vector<int>{1});
+    bool said = false;
+    for (const auto& e : m->log()) said = said || e.text == "Play changes direction: it now goes right.";
+    CHECK(said);
+    // A second Ace turns it back: after B's Ace, C plays next.
+    CHECK(m->apply({kPlay, 1, {C(kAce, kClubs)}}));
+    CHECK(m->waitingOn() == std::vector<int>{2});
+    CHECK(m->log().back().text == "Play changes direction: it now goes left.");
 
     // Twos and Fours: a Two goes on a Two, a Four on a Two or a Four; the
     // cards add up: 2 + 2 + 4 + 4 = 12 for D, who can't answer.

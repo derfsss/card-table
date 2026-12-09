@@ -333,7 +333,7 @@ public:
         else sc.sidebar.push_back("Hand " + std::to_string(handNo_) + "   (game to " + std::to_string(limit()) + ")");
         sc.sidebar.push_back("Suit to follow: " + suitWord);
         if (specials()) {
-            sc.sidebar.push_back(std::string("Play goes ") + (dir_ > 0 ? "left" : "right"));
+            sc.sidebar.push_back(std::string("Play goes ") + (dir_ > 0 ? "left (clockwise)" : "right (anticlockwise)"));
             if (pendingDraw_ > 0) sc.sidebar.push_back((derf() ? "To pick up: " : "Twos waiting: draw ") + std::to_string(pendingDraw_));
             if (derf()) sc.sidebar.push_back("Derf's Choice: Jacks are wild");
         }
@@ -425,8 +425,12 @@ protected:
             const int r = rankOf(c);
             if (derf()) {
                 if (r == kAce) {
-                    if (n > 2) dir_ = -dir_;
-                    else step = 0; // two players: another go
+                    if (n > 2) {
+                        dir_ = -dir_;
+                        note(std::string("Play changes direction: it now goes ") + (dir_ > 0 ? "left" : "right") + ".");
+                    } else {
+                        step = 0; // two players: another go
+                    }
                 }
                 if (r == 2) pendingDraw_ += 2;
                 if (r == 4) pendingDraw_ += 4;
@@ -439,7 +443,10 @@ protected:
                                            std::to_string(pendingDraw_) + ".");
             } else if (specials()) {
                 if (r == kQueen) step = 2;
-                if (r == kAce && n > 2) dir_ = -dir_;
+                if (r == kAce && n > 2) {
+                    dir_ = -dir_;
+                    note(std::string("Play changes direction: it now goes ") + (dir_ > 0 ? "left" : "right") + ".");
+                }
                 if (r == 2) pendingDraw_ += 2;
             }
             turn_ = seatAfter(turn_, step);
@@ -650,6 +657,7 @@ private:
             if (r == kAce && n > 2) {
                 dir_ = -1;
                 turn_ = (dealer_ + n - 1) % n;
+                note("An Ace: play goes right.");
             } else if (r == 2 || r == 4) {
                 pendingDraw_ = r;
             } else if (r == 7) {
@@ -659,6 +667,7 @@ private:
             if (rankOf(up) == kAce && n > 2) {
                 dir_ = -1;
                 turn_ = (dealer_ + n - 1) % n;
+                note("An Ace: play goes right.");
             } else if (rankOf(up) == 2) {
                 pendingDraw_ = 2;
             } else if (rankOf(up) == kQueen) {
