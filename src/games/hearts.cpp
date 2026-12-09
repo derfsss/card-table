@@ -346,7 +346,7 @@ protected:
                 if (scoring(pl.second)) taken_[static_cast<size_t>(w)].push_back(pl.second);
                 pts += cardPoints(pl.second);
             }
-            say(seatName(w) + " takes the trick" + (pts ? " (" + std::to_string(pts) + " points)." : "."));
+            say(seatName(w) + " takes the trick" + (pts ? " (" + std::to_string(pts) + (pts == 1 || pts == -1 ? " point)." : " points).") : "."));
             lastTrick_ = trick_;
             lastWinner_ = w;
             trick_.clear();

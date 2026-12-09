@@ -146,8 +146,22 @@ bool TableScreen::drawTutorial(const Scene& sc, bool myTurn, bool overlay) {
     auto overlaps = [](const Rect& a, const Rect& b) {
         return a.w > 0 && b.w > 0 && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
     };
-    if (overlaps(box, target)) x = 250;
-    if (overlaps(Rect{x, y, w, h}, target)) y = kScreenH - h - 140;
+    const GameInfo* gi = findGame(m_->setup().game);
+    if (gi && gi->solo) {
+        // Solitaire fills the top of the screen: the box goes at the bottom,
+        // above the tallest column when it can.
+        float low = 0;
+        for (const Zone& z : sc.zones) {
+            const Rect r = zoneRect(z);
+            low = std::max(low, r.y + r.h);
+        }
+        y = std::max(low + 12, kScreenH - h - 8);
+        if (y + h > kScreenH) y = kScreenH - h - 8;
+        if (overlaps(Rect{x, y, w, h}, target)) x = 8;
+    } else {
+        if (overlaps(box, target)) x = 250;
+        if (overlaps(Rect{x, y, w, h}, target)) y = kScreenH - h - 140;
+    }
     if (target.w > 0) {
         const Uint8 a = static_cast<Uint8>(160 + 90 * ((SDL_GetTicks() / 400) % 2));
         const Color gold{236, 196, 90, a};
