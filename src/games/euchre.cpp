@@ -177,8 +177,8 @@ public:
         if (phase_ == kOver) return resultText();
         if (seat != turn_) return "Waiting for " + seatName(turn_) + ".";
         const int up = suitOf(upCard_);
-        const std::string bowerText = "Remember the bowers: the Jack of the trump suit is the best card, and the "
-                                      "other Jack of the same colour the second best (and it counts as a trump).";
+        const std::string bowerText = "The Jack of trumps is the best card, the other Jack of the same colour the "
+                                      "second best.";
         switch (phase_) {
         case kRound1: {
             std::string t = "First round of bidding. If you order up the " + cardName(upCard_) + ", " +
@@ -186,11 +186,10 @@ public:
                             (seat == dealer_ ? std::string("you (the dealer) take the card and throw one away. ")
                                              : seatName(dealer_) + " (the dealer) takes the card. ");
             if (seat != dealer_ && (seat + dealer_) % 2 == 1)
-                t += "The dealer is on the other side, so ordering up gives them a trump. ";
-            t += "Rule of thumb: order up with three or more trumps, especially a bower, or two trumps and an Ace. "
-                 "Otherwise pass. ";
-            if (aloneAllowed()) t += "Turn on Go alone only with a hand that can win all five tricks by itself. ";
-            return t + bowerText;
+                t += "The dealer is on the other side, so this gives them a trump. ";
+            t += "Rule of thumb: order up with three trumps (a Jack of the same colour counts), or two and an Ace. ";
+            if (aloneAllowed()) t += "Go alone only if you could win all five tricks by yourself.";
+            return t;
         }
         case kRound2: {
             std::string t = "Second round: the " + cardName(upCard_) + " was turned down, so " + suitWord(up) +
@@ -210,7 +209,7 @@ public:
         default: break;
         }
         const int team = seat % 2;
-        std::string t = suitWord(trump_) + " are trumps. Your side has " + std::to_string(tricks_[team]) +
+        std::string t = std::string(suitName(trump_)) + " are trumps. Your side has " + std::to_string(tricks_[team]) +
                         (tricks_[team] == 1 ? " trick" : " tricks") + (team == maker_ % 2 ? " and needs 3. " : "; the makers need 3, so stop them. ");
         if (!trick_.empty() && rankOf(trick_[0].second) == kJack && effSuit(trick_[0].second, trump_) == trump_ &&
             suitOf(trick_[0].second) != trump_)
@@ -279,8 +278,8 @@ public:
             Zone z;
             z.id = kZoneUpCard;
             z.lay = Lay::Pile;
-            z.x = 880;
-            z.y = 250;
+            z.x = kScreenW / 2 - kCardW / 2; // the middle: no trick is in play while bidding
+            z.y = 270;
             z.label = phase_ == kRound1 ? "Up card" : "Turned down";
             SceneCard c{upCard_, true};
             c.dim = phase_ == kRound2;
@@ -460,6 +459,7 @@ protected:
         case kPlay: {
             const Card c = a.args[0];
             removeCards(hand, {c});
+            note(seatName(a.seat) + " plays the " + cardName(c) + ".");
             noteFollow(a.seat, c, rules());
             trick_.push_back({a.seat, c});
             if (static_cast<int>(trick_.size()) < activeCount()) {
@@ -811,6 +811,7 @@ const GameInfo& euchreInfo() {
             {"super", "Super euchre", "Makers who win no tricks at all give the defenders 4 points.", {"Off", "On"}, 0},
         },
         &create,
+        16, // tutorialSeed: you bid or lead first, with a hand that shows the main moves
     };
     return info;
 }

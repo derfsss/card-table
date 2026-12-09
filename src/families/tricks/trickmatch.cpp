@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <bit>
 
+#include "cards/table.hpp"
+
 namespace ct::tricks {
 
 Action TrickMatch::searchBest(int seat, const std::vector<Action>& cands, int sims, tabletop::Rng& rng) const {
@@ -140,7 +142,7 @@ std::string TrickMatch::playHelp(int seat, const std::vector<Card>& legal, const
                                  int want) const {
     const auto& hand = hands_[static_cast<size_t>(seat)];
     const std::string trumpText =
-        r.trump >= 0 ? suitWord(r.trump) + " are trumps: any trump beats every card of the other suits."
+        r.trump >= 0 ? std::string(suitName(r.trump)) + " are trumps: any trump beats every card of the other suits."
                      : "There are no trumps this hand: only the suit led can win.";
     if (trick_.empty()) {
         std::string t = "You lead to this trick: play any card";
@@ -177,6 +179,30 @@ std::string TrickMatch::playHelp(int seat, const std::vector<Card>& legal, const
         t += "Rule of thumb: you don't want this trick, so play a card lower than the winning one if you can.";
     }
     return t;
+}
+
+void addCentreRow(Scene& sc, int viewer, int seats, const std::vector<Play>& plays, int glowSeat) {
+    const int view = viewer < 0 ? 0 : viewer;
+    for (const Play& p : plays) {
+        const int rel = ((p.first - view) % seats + seats) % seats;
+        Zone z;
+        z.id = kZoneCentre + p.first;
+        z.lay = Lay::Pile;
+        if (rel == 0) {
+            z.x = kScreenW / 2 - kCardW / 2;
+            z.y = 345;
+        } else {
+            const float step = kCardW + 8;
+            const float width = step * static_cast<float>(seats - 1) - 8;
+            z.x = 620 - width / 2 + step * static_cast<float>(rel - 1);
+            z.y = 225;
+        }
+        SceneCard c;
+        c.card = p.second;
+        c.glow = p.first == glowSeat;
+        z.cards.push_back(c);
+        sc.zones.push_back(z);
+    }
 }
 
 std::string pairName(const Match& m, int a, int b) { return m.seatName(a) + " and " + m.seatName(b); }

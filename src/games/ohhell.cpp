@@ -133,7 +133,7 @@ public:
         if (seat != turn_) return "Waiting for " + seatName(turn_) + ".";
         if (phase_ == kBidding) {
             std::string t = "Bid how many of the " + std::to_string(handSize_) + " tricks you will win - exactly. ";
-            t += trump_ >= 0 ? suitWord(trump_) + " are trumps. " : "There are no trumps this hand. ";
+            t += trump_ >= 0 ? std::string(suitName(trump_)) + " are trumps. " : "There are no trumps this hand. ";
             int sum = 0, made = 0;
             for (int s = 0; s < seats(); ++s)
                 if (bids_[static_cast<size_t>(s)] >= 0) sum += bids_[static_cast<size_t>(s)], ++made;
@@ -197,14 +197,15 @@ public:
         }
         addTable(sc, viewer, n, counts, line2, waitingOn());
         spreadTopRow(sc);
-        if (!trick_.empty()) addCentre(sc, viewer, n, trick_, -1);
-        else if (!lastTrick_.empty()) addCentre(sc, viewer, n, lastTrick_, lastWinner_);
+        auto centre = n >= 6 ? &tricks::addCentreRow : &addCentre;
+        if (!trick_.empty()) centre(sc, viewer, n, trick_, -1);
+        else if (!lastTrick_.empty()) centre(sc, viewer, n, lastTrick_, lastWinner_);
         if (turnUp_ != kNoCard) {
             Zone z;
             z.id = kZoneTrumpCard;
             z.lay = Lay::Pile;
             z.x = 880;
-            z.y = 250;
+            z.y = 300;
             z.label = "Trumps";
             z.cards.push_back(SceneCard{turnUp_, true});
             sc.zones.push_back(z);
@@ -295,6 +296,7 @@ protected:
         }
         const Card c = a.args[0];
         removeCards(hands_[static_cast<size_t>(a.seat)], {c});
+        note(seatName(a.seat) + " plays the " + cardName(c) + ".");
         noteFollow(a.seat, c, rules());
         trick_.push_back({a.seat, c});
         if (static_cast<int>(trick_.size()) < n) {
@@ -557,6 +559,7 @@ const GameInfo& ohHellInfo() {
              {"Off", "On"}, 0},
         },
         &create,
+        17, // tutorialSeed: you bid or lead first, with a hand that shows the main moves
     };
     return info;
 }

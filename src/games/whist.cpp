@@ -132,7 +132,8 @@ public:
     std::string tutorialHelp(int seat) const override {
         if (phase_ == kOver) return resultText();
         const int side = seat % 2;
-        std::string t = "Your side has " + std::to_string(tricks_[side]) + " tricks this hand and needs 7 to score. ";
+        std::string t = "Your side has won " + std::to_string(tricks_[side]) + (tricks_[side] == 1 ? " trick" : " tricks") +
+                        " this hand and needs 7 to score. ";
         if (seat != turn_) return t + "Waiting for " + seatName(turn_) + " to play.";
         return t + playHelp(seat, legalPlays(seat), rules(), (seat + 2) % 4, +1);
     }
@@ -157,7 +158,7 @@ public:
             z.id = kZoneTrumpCard;
             z.lay = Lay::Pile;
             z.x = 880;
-            z.y = 250;
+            z.y = 300;
             z.label = "Turned up";
             z.cards.push_back(SceneCard{trumpCard_, true});
             sc.zones.push_back(z);
@@ -182,7 +183,7 @@ public:
         for (int t = 0; t < 2; ++t) {
             sc.sidebar.push_back(std::string(t == 0 ? "Side A: " : "Side B: ") + tricks::pairName(*this, t, t + 2));
             std::string l = "   " + std::to_string(scores_[t]) + (scores_[t] == 1 ? " point" : " points") + ", " +
-                            std::to_string(tricks_[t]) + " tricks this hand";
+                            std::to_string(tricks_[t]) + (tricks_[t] == 1 ? " trick" : " tricks") + " this hand";
             sc.sidebar.push_back(l);
             if (rubber()) sc.sidebar.push_back("   games won: " + std::to_string(games_[t]));
         }
@@ -209,6 +210,7 @@ protected:
     void doApply(const Action& a) override {
         const Card c = a.args[0];
         removeCards(hands_[static_cast<size_t>(a.seat)], {c});
+        note(seatName(a.seat) + " plays the " + cardName(c) + ".");
         noteFollow(a.seat, c, rules());
         trick_.push_back({a.seat, c});
         if (a.seat == dealer_) trumpShown_ = false;
@@ -411,6 +413,7 @@ const GameInfo& whistInfo() {
              {"Dealer's last card", "Fixed rotation", "Rotation with a no-trump hand"}, 0},
         },
         &create,
+        17, // tutorialSeed: you bid or lead first, with a hand that shows the main moves
     };
     return info;
 }

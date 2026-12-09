@@ -74,6 +74,11 @@ protected:
     static std::string listCards(const std::vector<Card>& cs);
 };
 
+// addCentre for six or more seats, where cards placed towards their players
+// would pile on each other: the others' cards in a row (in seat order from
+// the viewer's left), the viewer's below the middle. Zone ids as addCentre.
+void addCentreRow(Scene& sc, int viewer, int seats, const std::vector<Play>& plays, int glowSeat);
+
 // "Ada and Cleo"
 std::string pairName(const Match& m, int a, int b);
 

@@ -381,6 +381,7 @@ protected:
         case kPlay: {
             const Card c = a.args[0];
             removeCards(hand, {c});
+            note(seatName(a.seat) + " plays the " + cardName(c) + ".");
             noteFollow(a.seat, c, kRules);
             if (suitOf(c) == kSpades && !broken_) {
                 broken_ = true;
@@ -713,6 +714,7 @@ const GameInfo& spadesInfo() {
             {"losing", "Losing score", "A side whose score falls this low loses at once.", {"None", "-500", "-200"}, 0},
         },
         &create,
+        17, // tutorialSeed: you bid or lead first, with a hand that shows the main moves
     };
     return info;
 }
