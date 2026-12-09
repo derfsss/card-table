@@ -76,7 +76,7 @@ Instant), so `CardTable --demo GAME SEED 3` plays whole games at full speed.
 ## Tutorial
 
 Every game has a step-by-step tutorial (launcher: Tutorial). It is the
-game's `tutorialSeed` deal with default options, the player against Beginner
+game's `tutorialSeed` deal with its `tutorialOptions` (empty: the defaults), the player against Beginner
 computers. The screen does the work; each game gives two texts:
 
 - `tutorialTour(viewer)`: the tour before the first move, one note at a time,

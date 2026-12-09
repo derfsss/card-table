@@ -173,6 +173,9 @@ struct GameInfo {
     // The deal the tutorial uses (default options, you against Beginners):
     // pick one that shows the game's main moves early.
     std::uint64_t tutorialSeed = 1;
+    // The options the tutorial uses (empty: the defaults), e.g. an easier
+    // variant whose tutorial deal can be won.
+    std::vector<int> tutorialOptions{};
 };
 
 class Match {
