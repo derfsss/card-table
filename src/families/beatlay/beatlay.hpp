@@ -31,4 +31,16 @@ struct DurakPosition {
 };
 std::unique_ptr<Match> durakAt(const Setup& s, const DurakPosition& p);
 
+// Spite and Malice: p.turn's turn, already drawn up (no drawing until the
+// next turn). Piles: top is last.
+struct SpitePosition {
+    std::vector<std::vector<Card>> hands;               // per seat
+    std::vector<std::vector<Card>> payoff;              // per seat; top face up
+    std::vector<std::vector<std::vector<Card>>> discards; // per seat: four piles
+    std::vector<std::vector<Card>> centre;              // the centre stacks, Ace first
+    std::vector<Card> stock;
+    int turn = 0;
+};
+std::unique_ptr<Match> spiteMaliceAt(const Setup& s, const SpitePosition& p);
+
 } // namespace ct::beatlay
