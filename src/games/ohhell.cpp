@@ -17,7 +17,10 @@ using tricks::Play;
 enum Opt { kOptSequence, kOptLargest, kOptHook, kOptScoring, kOptMustTrump };
 enum ActType { kBid = 0, kPlay = 1 };
 enum Phase { kBidding, kPlaying, kOver };
-enum ButtonId { kBtnBid = 100 };
+enum ButtonId { kBtnLess = 10, kBtnBidChosen = 11, kBtnMore = 12, kBtnBid = 100 };
+// More bids than fit in a row of buttons (17 cards with three players):
+// "-", "Bid N", "+", with N kept in the selection as this pick.
+constexpr int kMaxBidButtons = 14, kBidMark = -7;
 constexpr int kZoneTrumpCard = 1;
 
 class OhHell : public tricks::TrickMatch {
@@ -221,8 +224,15 @@ public:
         } else if (phase_ == kBidding) {
             if (myTurn) {
                 sc.prompt = "Your bid: how many tricks will you win, exactly?";
-                for (int b = 0; b <= handSize_; ++b)
-                    sc.buttons.push_back({kBtnBid + b, std::to_string(b), bidAllowed(viewer, b)});
+                if (handSize_ + 1 <= kMaxBidButtons) {
+                    for (int b = 0; b <= handSize_; ++b)
+                        sc.buttons.push_back({kBtnBid + b, std::to_string(b), bidAllowed(viewer, b)});
+                } else {
+                    const int b = chosenBid(sel);
+                    sc.buttons.push_back({kBtnLess, "-", b > 0});
+                    sc.buttons.push_back({kBtnBidChosen, "Bid " + std::to_string(b), bidAllowed(viewer, b)});
+                    sc.buttons.push_back({kBtnMore, "+", b < handSize_});
+                }
             } else {
                 sc.prompt = "Waiting for " + seatName(turn_) + " to bid.";
             }
@@ -252,6 +262,13 @@ public:
             a = {kPlay, viewer, {shown[static_cast<size_t>(p.index)]}};
         } else if (phase_ == kBidding && p.kind == Pick::ButtonPick && p.button >= kBtnBid) {
             a = {kBid, viewer, {p.button - kBtnBid}};
+        } else if (phase_ == kBidding && p.kind == Pick::ButtonPick && (p.button == kBtnLess || p.button == kBtnMore)) {
+            const int b = std::clamp(chosenBid(sel) + (p.button == kBtnMore ? 1 : -1), 0, handSize_);
+            sel.clear();
+            sel.push_back({Pick::ButtonPick, kBidMark, b, kBidMark});
+            return r;
+        } else if (phase_ == kBidding && p.kind == Pick::ButtonPick && p.button == kBtnBidChosen) {
+            a = {kBid, viewer, {chosenBid(sel)}};
         } else {
             return r;
         }
@@ -389,6 +406,12 @@ private:
              (handSize_ == 1 ? " card. " : " cards. ") +
              (turnUp_ != kNoCard ? "The " + cardName(turnUp_) + " is turned up: " + suitWord(trump_) + " are trumps."
                                  : std::string("No trumps.")));
+    }
+
+    int chosenBid(const std::vector<Pick>& sel) const {
+        for (const Pick& p : sel)
+            if (p.kind == Pick::ButtonPick && p.zone == kBidMark) return std::clamp(p.index, 0, handSize_);
+        return 0;
     }
 
     bool bidAllowed(int seat, int b) const {
