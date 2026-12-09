@@ -74,4 +74,26 @@ inline void duel(const GameInfo& g, const std::vector<int>& levels, int sides, i
     std::printf("  (%ld actions a game)\n", actions / games);
 }
 
+// Plays one game, printing each end-of-hand summary (RUMMY_TRACE=1).
+inline void trace(const GameInfo& g, const std::vector<int>& levels, std::uint64_t seed) {
+    if (!std::getenv("RUMMY_TRACE")) return;
+    const int n = static_cast<int>(levels.size());
+    Setup s = testSetup(g, n, seed);
+    for (int i = 0; i < n; ++i) s.seats[static_cast<size_t>(i)].level = levels[static_cast<size_t>(i)];
+    auto m = createMatch(s);
+    tabletop::Rng ai(seed), hide(seed + 1);
+    int pause = m->pauseId(), guard = 0, actions = 0;
+    while (!m->over() && ++guard < 30000) {
+        const int who = m->waitingOn()[0];
+        auto h = m->hiddenCopy(who, hide);
+        m->apply(h->aiAction(who, s.seats[static_cast<size_t>(who)].level, ai));
+        ++actions;
+        if (m->pauseId() != pause) {
+            pause = m->pauseId();
+            std::printf("--- after %d actions\n%s\n", actions, m->pauseText().c_str());
+            actions = 0;
+        }
+    }
+}
+
 } // namespace rt
