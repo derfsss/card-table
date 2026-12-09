@@ -1,0 +1,181 @@
+#include <algorithm>
+#include <cstdlib>
+#include <sstream>
+
+#include "games/games.hpp"
+#include "tests/game_tests.hpp"
+
+namespace ct {
+
+namespace {
+std::vector<std::pair<const char*, GameTestFn>>& registry() {
+    static std::vector<std::pair<const char*, GameTestFn>> r;
+    return r;
+}
+} // namespace
+
+GameTestReg::GameTestReg(const char* name, GameTestFn fn) { registry().push_back({name, fn}); }
+
+void runGameTests() {
+    for (const auto& [name, fn] : registry()) {
+        const int before = g_fail;
+        fn();
+        std::printf("%-14s rule tests %s\n", name, g_fail == before ? "passed" : "FAILED");
+    }
+}
+
+Setup testSetup(const GameInfo& info, int n, std::uint64_t seed, int level) {
+    Setup s;
+    s.game = info.id;
+    s.seed = seed;
+    for (int i = 0; i < n; ++i) s.seats.push_back({std::string(1, char('A' + i)), true, level});
+    for (const OptionDef& o : info.options) s.options.push_back(o.def);
+    return s;
+}
+
+std::string sceneText(const Scene& sc) {
+    std::ostringstream o;
+    o << "P " << sc.prompt << '\n';
+    for (const Zone& z : sc.zones) {
+        o << "Z " << z.id << ' ' << int(z.lay) << ' ' << z.x << ' ' << z.y << ' ' << z.count << ' ' << z.label << ':';
+        for (const SceneCard& c : z.cards)
+            o << ' ' << (c.up ? c.card : -9) << (c.up ? "" : "d") << (c.sel ? "s" : "") << (c.dim ? "m" : "")
+              << (c.glow ? "g" : "");
+        o << '\n';
+    }
+    for (const Button& b : sc.buttons) o << "B " << b.id << ' ' << b.label << ' ' << b.enabled << '\n';
+    for (const SeatTag& t : sc.tags) o << "T " << t.seat << ' ' << t.line2 << ' ' << t.active << '\n';
+    for (const std::string& s : sc.sidebar) o << "S " << s << '\n';
+    return o.str();
+}
+
+void SoakStats::print(const GameInfo& g) const {
+    std::printf("%-14s %4d games, %6.0f actions a game, clicker: %d actions, %d misses%s", g.name.c_str(), games,
+                games ? double(actions) / games : 0.0, clicked, clickMisses,
+                unfinished ? " UNFINISHED GAMES" : "");
+    if (!g.solo) {
+        std::printf("; wins by level B/N/E: ");
+        for (int l = 1; l <= 3; ++l)
+            std::printf("%s%.0f%%", l > 1 ? "/" : "", seatsByLevel[l] ? 100.0 * winsByLevel[l] / seatsByLevel[l] : 0.0);
+    }
+    std::printf("\n");
+}
+
+namespace {
+
+// Random clicks on what the scene offers, as a person might, until the game
+// gives an action (or we give up). The selection is kept between clicks.
+bool clickFor(const Match& m, int seat, tabletop::Rng& rng, Action& out) {
+    std::vector<Pick> sel;
+    for (int tries = 0; tries < 400; ++tries) {
+        const Scene sc = m.scene(seat, sel);
+        std::vector<Pick> options;
+        for (const Zone& z : sc.zones) {
+            for (int i = 0; i < static_cast<int>(z.cards.size()); ++i)
+                if (!z.cards[static_cast<size_t>(i)].dim) options.push_back({Pick::CardPick, z.id, i, -1});
+            if (z.target || z.cards.empty()) options.push_back({Pick::ZonePick, z.id, -1, -1});
+        }
+        for (const Button& b : sc.buttons)
+            if (b.enabled) {
+                // Buttons are clicked more often once something is selected.
+                options.push_back({Pick::ButtonPick, -1, -1, b.id});
+                if (!sel.empty()) options.push_back({Pick::ButtonPick, -1, -1, b.id});
+            }
+        if (options.empty()) return false;
+        const Pick p = options[static_cast<size_t>(rng.below(static_cast<int>(options.size())))];
+        const PickResult r = m.pick(seat, sel, p);
+        if (r.act) {
+            out = r.action;
+            return true;
+        }
+        if (tries % 50 == 49) sel.clear(); // start again now and then
+    }
+    return false;
+}
+
+} // namespace
+
+void soakOne(const GameInfo& info, int n, std::uint64_t seed, int k, SoakStats& st, const std::vector<int>* opts) {
+    if (std::getenv("SOAK_TRACE")) std::printf("soak %s n=%d seed=%llu k=%d\n", info.id.c_str(), n, (unsigned long long)seed, k);
+    Setup s = testSetup(info, n, seed);
+    for (int i = 0; i < n; ++i) s.seats[static_cast<size_t>(i)].level = 1 + (k + i) % 3;
+    if (opts) s.options = *opts;
+    auto m = createMatch(s);
+    CHECK(m != nullptr);
+    if (!m) return;
+    tabletop::Rng ai(seed * 31 + 7), clicks(seed * 17 + 3), hide(seed + 99);
+    const bool clicker = k % 2 == 1;
+    int guard = 0;
+    const int limit = 30000;
+    while (!m->over() && ++guard < limit) {
+        const auto waiting = m->waitingOn();
+        CHECK(!waiting.empty());
+        // The leak check, now and then: what each seat sees must not change
+        // when everything hidden from it is shuffled.
+        if (guard % 7 == 0)
+            for (int v = 0; v < n; ++v) {
+                auto h = m->hiddenCopy(v, hide);
+                if (sceneText(m->scene(v, {})) != sceneText(h->scene(v, {}))) {
+                    std::printf("FAIL %s seed %llu: seat %d's scene shows hidden cards\n", info.id.c_str(),
+                                (unsigned long long)seed, v);
+                    ++g_fail;
+                    return;
+                }
+            }
+        const int who = waiting[static_cast<size_t>(guard % static_cast<int>(waiting.size()))];
+        Action a;
+        bool fromClicks = false;
+        if (clicker && who == 0) {
+            if (clickFor(*m, who, clicks, a)) {
+                fromClicks = true;
+                ++st.clicked;
+            } else {
+                ++st.clickMisses;
+            }
+        }
+        if (!fromClicks) {
+            auto h = m->hiddenCopy(who, hide);
+            a = h->aiAction(who, s.seats[static_cast<size_t>(who)].level, ai);
+        }
+        if (!m->isLegal(a)) {
+            std::printf("FAIL %s seed %llu: %s action %s is illegal\n", info.id.c_str(), (unsigned long long)seed,
+                        fromClicks ? "clicked" : "computer", encodeAction(a).c_str());
+            ++g_fail;
+            return;
+        }
+        if (guard % 13 == 0) {
+            const auto legal = m->legalActions(who);
+            for (const Action& l : legal) CHECK(m->isLegal(l));
+        }
+        CHECK(m->apply(a));
+        ++st.actions;
+        if (guard % 97 == 0) {
+            auto copy = loadMatch(saveMatch(*m));
+            CHECK(copy && saveMatch(*copy) == saveMatch(*m));
+        }
+    }
+    ++st.games;
+    if (!m->over()) {
+        ++st.unfinished;
+        std::printf("FAIL %s seed %llu: not finished after %d actions\n", info.id.c_str(), (unsigned long long)seed, limit);
+        ++g_fail;
+        return;
+    }
+    std::string err;
+    auto copy = loadMatch(saveMatch(*m), &err);
+    CHECK(copy != nullptr);
+    if (copy) {
+        CHECK(copy->over());
+        CHECK(copy->standings() == m->standings());
+        CHECK(saveMatch(*copy) == saveMatch(*m));
+    }
+    const auto st0 = m->standings();
+    CHECK(static_cast<int>(st0.size()) == n);
+    CHECK(!m->resultText().empty());
+    if (!st0.empty()) {
+        for (int i = 0; i < n; ++i) ++st.seatsByLevel[static_cast<size_t>(s.seats[static_cast<size_t>(i)].level)];
+        ++st.winsByLevel[static_cast<size_t>(s.seats[static_cast<size_t>(st0[0])].level)];
+    }
+}
+
+} // namespace ct

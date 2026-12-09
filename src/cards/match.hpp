@@ -1,0 +1,243 @@
+// The interface every Card Table game implements, and what the launcher,
+// the table screen, saves, the tests and (later) network play use. No SDL.
+//
+// - Every change goes through apply(), which refuses illegal actions.
+// - waitingOn() is a set: several seats may act at once (Hearts passing).
+// - The table screen draws a Scene the game builds for one viewer, and
+//   turns clicks into actions through pick(). Hidden cards are never put in
+//   another viewer's scene face up.
+// - Computer players run on a copy from hiddenCopy(): every card that seat
+//   cannot see is shuffled among the places it could be, so a computer
+//   player cannot cheat even by accident.
+// - All shuffling comes from the match's own seeded generator; a setup plus
+//   the action list replays a game exactly (saves, undo, replays).
+#pragma once
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "cards/card.hpp"
+#include "tabletop/rng.hpp"
+
+namespace ct {
+
+constexpr int kMaxSeats = 8;
+constexpr float kScreenW = 1280, kScreenH = 720;
+constexpr float kCardW = 72, kCardH = 100; // a full-size card on the table
+
+// ---- Set-up -----------------------------------------------------------------
+
+struct OptionDef {
+    std::string key;   // saved in save files: never rename
+    std::string label; // "No points on the first trick"
+    std::string help;  // one line for the set-up screen
+    std::vector<std::string> choices;
+    int def = 0;       // the standard rules
+};
+
+struct SeatSetup {
+    std::string name;
+    bool ai = false;
+    int level = 2; // 1 Beginner, 2 Normal, 3 Expert
+};
+
+struct Setup {
+    std::string game;            // GameInfo::id
+    std::vector<SeatSetup> seats;
+    std::vector<int> options;    // index per GameInfo::options entry
+    std::uint64_t seed = 1;
+    int opt(size_t i) const { return i < options.size() ? options[i] : 0; }
+};
+
+// ---- Actions ----------------------------------------------------------------
+
+struct Action {
+    int type = 0;
+    int seat = 0;
+    std::vector<int> args;
+    bool operator==(const Action&) const = default;
+};
+std::string encodeAction(const Action& a);            // "type seat n a1 .. an"
+bool decodeAction(const std::string& s, Action& out);
+
+// ---- What the table screen shows -----------------------------------------
+
+enum class Lay {
+    Fan,    // a hand: cards side by side, overlapping to fit w
+    Pile,   // a stack: only the top card shows (count shown)
+    Column, // a solitaire column: overlapping downwards to fit h
+    Row,    // side by side without overlap (a trick, a meld)
+};
+
+struct SceneCard {
+    Card card = kNoCard;
+    bool up = true;     // face up
+    bool sel = false;   // selected (raised)
+    bool dim = false;   // not playable now (greyed)
+    bool glow = false;  // highlighted (last played, winning card)
+    bool down = false;  // in a Column: a face-down card overlaps less
+};
+
+struct Zone {
+    int id = 0;               // the game's own number
+    Lay lay = Lay::Row;
+    float x = 0, y = 0;       // top-left of the first card
+    float w = 0, h = 0;       // the space a Fan / Column may use (0: natural)
+    float scale = 1;          // 0.6 for small opponents' cards
+    std::vector<SceneCard> cards;
+    std::string label;        // drawn above the zone
+    bool target = false;      // clicking the zone itself (e.g. empty) means something
+    bool showEmpty = false;   // draw an outline when empty
+    int count = -1;           // a Pile's card count to show (-1: cards.size())
+};
+
+struct Button {
+    int id = 0;
+    std::string label;
+    bool enabled = true;
+};
+
+struct SeatTag {
+    int seat = 0;
+    float x = 0, y = 0;       // centre of the name plate
+    std::string line2;        // score, cards held, bid...
+    bool active = false;      // waiting on this seat
+};
+
+struct Scene {
+    std::vector<Zone> zones;
+    std::vector<Button> buttons;
+    std::vector<SeatTag> tags;
+    std::string prompt;                // what the viewer should do now
+    std::vector<std::string> sidebar;  // scores and other facts
+};
+
+// Where each card of a zone is drawn (shared by drawing and clicking).
+struct Rect {
+    float x, y, w, h;
+    bool contains(float px, float py) const { return px >= x && px < x + w && py >= y && py < y + h; }
+};
+std::vector<Rect> cardRects(const Zone& z);
+Rect zoneRect(const Zone& z); // the area for an empty or target zone
+
+// A click on the table.
+struct Pick {
+    enum Kind { CardPick, ZonePick, ButtonPick } kind = CardPick;
+    int zone = -1;  // Zone::id
+    int index = -1; // card index within the zone
+    int button = -1;
+    bool operator==(const Pick&) const = default;
+};
+
+struct PickResult {
+    bool act = false;
+    Action action;
+};
+
+// Seat positions around the table, with the viewer at the bottom.
+struct SeatPlace {
+    float x, y;       // centre of the seat's area
+    int side;         // 0 bottom, 1 left, 2 top, 3 right
+};
+SeatPlace seatPlace(int seat, int viewer, int seats);
+
+// ---- The game ---------------------------------------------------------------
+
+struct LogLine {
+    int seat = -1;     // -1: everyone may see it; otherwise only that seat
+    std::string text;
+};
+
+class Match;
+
+struct GameInfo {
+    std::string id;     // "hearts": saves and rules file (assets/rules/<id>.txt)
+    std::string name;   // "Hearts"
+    std::string family; // "Trick-taking", "Rummy", "Solitaire", "Shedding"
+    std::string blurb;  // one line for the launcher
+    int minSeats = 2, maxSeats = 4, defSeats = 4;
+    bool solo = false;  // one player, with undo
+    std::vector<OptionDef> options;
+    std::unique_ptr<Match> (*create)(const Setup&) = nullptr; // nullptr: not available yet
+};
+
+class Match {
+public:
+    virtual ~Match() = default;
+
+    const Setup& setup() const { return setup_; }
+    int seats() const { return static_cast<int>(setup_.seats.size()); }
+    const std::string& seatName(int s) const { return setup_.seats[static_cast<size_t>(s)].name; }
+
+    // Seats that must act now; empty when the game is over.
+    virtual std::vector<int> waitingOn() const = 0;
+    virtual bool isLegal(const Action& a) const = 0;
+    bool apply(const Action& a);
+    bool over() const { return waitingOn().empty(); }
+
+    // Final placing, best first (ties keep seat order), and one line saying
+    // who won, for the result screen.
+    virtual std::vector<int> standings() const = 0;
+    virtual std::string resultText() const;
+
+    // A full copy, then the same with everything `seat` cannot see shuffled
+    // among the places it could be. Computer players only ever see the latter.
+    virtual std::unique_ptr<Match> clone() const = 0;
+    std::unique_ptr<Match> hiddenCopy(int seat, tabletop::Rng& rng) const {
+        auto c = clone();
+        c->hideFrom(seat, rng);
+        return c;
+    }
+    // The action a computer player at `seat` takes. Called on a hiddenCopy.
+    virtual Action aiAction(int seat, int level, tabletop::Rng& rng) const = 0;
+
+    virtual Scene scene(int viewer, const std::vector<Pick>& sel) const = 0;
+    // A click by `viewer`: may change the selection, may give an action.
+    virtual PickResult pick(int viewer, std::vector<Pick>& sel, const Pick& p) const = 0;
+
+    // Every legal action for a seat, where the game can list them (used by
+    // tests and simple computer players; may be empty for games with too
+    // many, which then must make aiAction cover everything).
+    virtual std::vector<Action> legalActions(int seat) const = 0;
+
+    const std::vector<Action>& history() const { return history_; }
+    const std::vector<LogLine>& log() const { return log_; }
+    // A pause point for the screen: when pauseId changes, show pauseText
+    // (end of a hand: scores) until the player clicks.
+    int pauseId() const { return pauseId_; }
+    const std::string& pauseText() const { return pauseText_; }
+
+protected:
+    explicit Match(const Setup& s) : setup_(s), rng_(s.seed) {}
+    virtual void doApply(const Action& a) = 0;
+    virtual void hideFrom(int seat, tabletop::Rng& rng) = 0;
+    void say(const std::string& text, int seat = -1) { log_.push_back({seat, text}); }
+    void pause(const std::string& text) {
+        pauseText_ = text;
+        ++pauseId_;
+    }
+
+    Setup setup_;
+    tabletop::Rng rng_;
+    std::vector<Action> history_;
+    std::vector<LogLine> log_;
+    int pauseId_ = 0;
+    std::string pauseText_;
+};
+
+// Helpers for hideFrom(): shuffle the given card slots among themselves.
+void shuffleSlots(std::vector<Card*>& slots, tabletop::Rng& rng);
+
+// The game list, in launcher order.
+const std::vector<const GameInfo*>& allGames();
+const GameInfo* findGame(const std::string& id);
+std::unique_ptr<Match> createMatch(const Setup& s); // nullptr: unknown game or not available
+
+// Saves: the setup and the action list, replayed on load.
+std::string saveMatch(const Match& m);
+std::unique_ptr<Match> loadMatch(const std::string& text, std::string* error = nullptr);
+// Replays a setup and actions (undo: all but the last).
+std::unique_ptr<Match> replay(const Setup& s, const std::vector<Action>& actions, size_t count);
+
+} // namespace ct
