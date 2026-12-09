@@ -101,6 +101,88 @@ public:
         return seatName(st[0]) + " wins with " + std::to_string(scores_[static_cast<size_t>(st[0])]) + " points!";
     }
 
+    // ---- Tutorial -----------------------------------------------------------
+
+    std::vector<TutorialNote> tutorialTour(int viewer) const override {
+        const int n = seats();
+        std::vector<TutorialNote> t;
+        t.push_back({"Welcome to Hearts. The aim is to take as FEW points as you can. Each heart you win in a trick "
+                     "costs 1 point and the Queen of Spades costs 13. When someone reaches " +
+                         std::to_string(limit()) + ", the player with the lowest score wins.",
+                     kPointNothing});
+        t.push_back({"These are your cards, sorted by suit. Only you can see them.", kZoneHand});
+        t.push_back({"The other players sit around the table. You see only the backs of their cards.",
+                     kZoneOpponent + (viewer + 1) % n});
+        t.push_back({"Each player plays one card into the middle: that is a trick. You must play the same suit as "
+                     "the first card if you can. The highest card of that suit wins the trick, and its winner "
+                     "leads next.",
+                     kPointNothing});
+        if (passOffset_ != 0)
+            t.push_back({"Before playing, everyone passes three cards. Get rid of danger: the Queen, King and Ace of "
+                         "Spades, and high hearts. Click three cards, then press Pass cards.",
+                         kZoneHand});
+        t.push_back({"The scores and the state of the hand are here.", kPointSidebar});
+        t.push_back({"Every move is written here, newest at the bottom.", kPointLog});
+        t.push_back({"This line always says what to do now. Rules shows the full rules at any time.", kPointPrompt});
+        return t;
+    }
+
+    std::string tutorialHelp(int seat) const override {
+        const auto& hand = hands_[static_cast<size_t>(seat)];
+        switch (phase_) {
+        case kPassing: {
+            const int to = (seat + passOffset_) % seats();
+            return "Choose three cards to pass " + passName() + " to " + seatName(to) +
+                   ". Good cards to pass: the Queen, King or Ace of Spades (the Queen costs 13 points), high hearts, "
+                   "and high cards in a suit you hold few of, so you can run out of it and throw bad cards "
+                   "later. Click a card to pick it, click again to put it back, then press Pass cards.";
+        }
+        case kMoonChoice:
+            return "You took every heart and the Queen: you shot the moon! Instead of 26 points for you, choose: "
+                   "take 26 off your own score, or add 26 to everyone else's.";
+        case kOver: return resultText();
+        case kPlaying: break;
+        }
+        if (trick_.empty()) {
+            if (tricksPlayed_ == 0)
+                return "You hold the " + cardName(openingCard()) + ", so you lead it to start the hand. "
+                       "Click it to play it.";
+            std::string t = "You won the last trick, so you lead. Any suit you like";
+            if (!broken_ && !leadAnyTime()) {
+                bool onlyHearts = true;
+                for (Card c : hand) onlyHearts = onlyHearts && suitOf(c) == kHearts;
+                t += onlyHearts ? " - you only have hearts, so you may lead one."
+                                : ", but not a heart: hearts are not broken yet (nobody has played one).";
+            } else {
+                t += ".";
+            }
+            return t + " Leading a low card is safest: someone else will probably win the trick.";
+        }
+        const Card led = trick_.front().second;
+        const int suit = suitOf(led);
+        bool have = false;
+        for (Card c : hand) have = have || suitOf(c) == suit;
+        const Card win = trick_[static_cast<size_t>(tricks::winningIndex(trick_, kNoTrump))].second;
+        int trickPts = 0;
+        for (const auto& pl : trick_) trickPts += cardPoints(pl.second);
+        std::string t = "The trick was led with the " + cardName(led) + ". ";
+        if (have) {
+            t += "You have " + std::string(suit == kClubs ? "clubs" : suit == kDiamonds ? "diamonds"
+                                                           : suit == kHearts ? "hearts" : "spades") +
+                 ", so you must play one (the others are greyed out). The " + cardName(win) +
+                 " is winning so far: play lower than it to let someone else take the trick";
+            t += trickPts > 0 ? " - this trick has points in it." : ".";
+            if (static_cast<int>(trick_.size()) == seats() - 1 && trickPts == 0)
+                t += " You play last and there are no points in it, so winning it with a high card is safe.";
+        } else {
+            t += "You have none of that suit, so you may play any card. Now is the time to throw away the Queen "
+                 "of Spades or a heart: someone else takes it!";
+            if (tricksPlayed_ == 0 && setup_.opt(kOptFirstTrick) == 0)
+                t += " (Except on the first trick: no points may be played then.)";
+        }
+        return t;
+    }
+
     // ---- Computer players ---------------------------------------------------
 
     Action aiAction(int seat, int level, tabletop::Rng& rng) const override {

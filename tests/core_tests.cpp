@@ -63,6 +63,18 @@ static void soakAll(int perSetup, const char* only) {
                 opts[o] = c;
                 soakOne(*g, g->defSeats, 77 + o * 31 + static_cast<std::uint64_t>(c), static_cast<int>(o + c), st, &opts);
             }
+        // The tutorial's own game (you against Beginners, its chosen deal), and
+        // the game must give its own tour and help, not the generic ones.
+        {
+            Setup t = testSetup(*g, g->defSeats, g->tutorialSeed);
+            for (size_t i = 0; i < t.seats.size(); ++i) t.seats[i].level = 1;
+            soakOne(*g, g->defSeats, g->tutorialSeed, 0, st, &t.options);
+            auto m = createMatch(t);
+            if (m && m->tutorialTour(0).front().text == m->Match::tutorialTour(0).front().text) {
+                std::printf("FAIL %s: no tutorial of its own (tutorialTour/tutorialHelp)\n", g->id.c_str());
+                ++g_fail;
+            }
+        }
         st.print(*g);
     }
 }

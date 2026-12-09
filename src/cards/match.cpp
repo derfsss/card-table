@@ -230,4 +230,11 @@ const GameInfo* findGame(const std::string& id) {
     return nullptr;
 }
 
+std::vector<TutorialNote> Match::tutorialTour(int) const {
+    return {{"Your cards are at the bottom of the screen. The other players sit around the table.", kPointNothing},
+            {"The line at the top always says what happens now.", kPointPrompt}};
+}
+
+std::string Match::tutorialHelp(int seat) const { return scene(seat, {}).prompt; }
+
 } // namespace ct
