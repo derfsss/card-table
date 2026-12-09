@@ -206,7 +206,10 @@ void soakOne(const GameInfo& info, int n, std::uint64_t seed, int k, SoakStats& 
     CHECK(!m->resultText().empty());
     if (!st0.empty()) {
         for (int i = 0; i < n; ++i) ++st.seatsByLevel[static_cast<size_t>(s.seats[static_cast<size_t>(i)].level)];
-        ++st.winsByLevel[static_cast<size_t>(s.seats[static_cast<size_t>(st0[0])].level)];
+        // Every winning seat (the whole side in partnership games) counts.
+        const auto won = m->winners();
+        CHECK(std::find(won.begin(), won.end(), st0.front()) != won.end());
+        for (int w : won) ++st.winsByLevel[static_cast<size_t>(s.seats[static_cast<size_t>(w)].level)];
     }
 }
 

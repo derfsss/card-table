@@ -65,6 +65,11 @@ public:
         return teamStandings(w);
     }
 
+    std::vector<int> winners() const override {
+        const int w = winningTeam();
+        return {w, w + 2};
+    }
+
     std::string resultText() const override {
         const int w = winningTeam();
         if (rubber())

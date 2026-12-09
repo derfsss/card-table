@@ -133,6 +133,11 @@ public:
         return teamStandings(w);
     }
 
+    std::vector<int> winners() const override {
+        const int w = scores_[1] > scores_[0] ? 1 : 0;
+        return {w, w + 2};
+    }
+
     std::string resultText() const override {
         const int w = scores_[1] > scores_[0] ? 1 : 0;
         return tricks::pairName(*this, w, w + 2) + " win " + std::to_string(scores_[w]) + " to " +

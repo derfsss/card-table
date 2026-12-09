@@ -196,6 +196,12 @@ public:
     // who won, for the result screen.
     virtual std::vector<int> standings() const = 0;
     virtual std::string resultText() const;
+    // Every seat that won: the first in standings(), or in partnership games
+    // the whole winning side (each override says so).
+    virtual std::vector<int> winners() const {
+        const auto s = standings();
+        return s.empty() ? std::vector<int>{} : std::vector<int>{s.front()};
+    }
 
     // A full copy, then the same with everything `seat` cannot see shuffled
     // among the places it could be. Computer players only ever see the latter.

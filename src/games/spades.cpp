@@ -103,6 +103,11 @@ public:
         return {w, w + 2, 1 - w, 3 - w};
     }
 
+    std::vector<int> winners() const override {
+        const int w = winningTeam();
+        return {w, w + 2};
+    }
+
     std::string resultText() const override {
         const int w = winningTeam();
         return tricks::pairName(*this, w, w + 2) + " win " + std::to_string(scores_[w]) + " to " +
