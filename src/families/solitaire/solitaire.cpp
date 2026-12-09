@@ -122,7 +122,11 @@ bool Solitaire::isRun(int p, int count, bool bySuit) const {
     return true;
 }
 
-int Solitaire::firstShown(int /*p*/) const { return 0; }
+int Solitaire::firstShown(int p) const {
+    // A column shows every card; a pile only its top card (with a count).
+    const Pile& q = piles_[static_cast<size_t>(p)];
+    return q.kind == Kind::Tableau ? 0 : std::max(0, q.size() - 1);
+}
 
 int Solitaire::autoTarget(int from, int count) const {
     for (size_t f = 0; f < piles_.size(); ++f)
@@ -148,11 +152,81 @@ void Solitaire::turnUpTops(int& turned) {
     }
 }
 
+std::string Solitaire::moveText(const Action& a, bool log) const {
+    const int from = a.args[0], count = a.args[1], to = a.args[2];
+    const Pile& f = piles_[static_cast<size_t>(from)];
+    const Pile& t = piles_[static_cast<size_t>(to)];
+    const Card base = f.fromTop(count - 1);
+    std::string s = "the " + cardName(base);
+    if (count == 2) s += " (and the card on it)";
+    if (count > 2) s += " (and the " + std::to_string(count - 1) + " cards on it)";
+    s += log ? " goes " : " can go ";
+    switch (t.kind) {
+    case Kind::Foundation: s += "up to a foundation"; break;
+    case Kind::Cell: s += "to a free cell"; break;
+    default:
+        if (t.empty()) s += "to the empty column";
+        else s += "on the " + cardName(t.top()) + (log ? "" : " (" + buildReason(base, t.top()) + ")");
+        break;
+    }
+    if (!log && f.kind == Kind::Tableau && count == f.up() && f.down > 0) s += ", turning up a card";
+    if (!log && f.kind == Kind::Tableau && count == f.size()) s += ", emptying its column";
+    return s;
+}
+
+std::string Solitaire::tutorialHelp(int seat) const {
+    if (done_ || seat != 0) return resultText();
+    // The moves worth mentioning, best first.
+    std::vector<std::pair<int, Action>> ranked;
+    for (const Action& a : legalActions(0)) {
+        if (a.type != kMove) continue;
+        const int from = a.args[0], count = a.args[1];
+        const Pile& f = piles_[static_cast<size_t>(from)];
+        const Pile& t = piles_[static_cast<size_t>(a.args[2])];
+        if (f.kind == Kind::Foundation) continue;
+        // A run already on the next card up gains nothing by moving elsewhere,
+        // unless that turns up a card or empties a column.
+        const bool reveals = f.kind == Kind::Tableau && count == f.up() && f.down > 0;
+        const bool empties = f.kind == Kind::Tableau && count == f.size();
+        const bool settled = f.kind == Kind::Tableau && count < f.up() && rk(f.fromTop(count)) == rk(f.fromTop(count - 1)) + 1;
+        int score = 0;
+        if (t.kind == Kind::Foundation) score = 50;
+        else if (reveals && !t.empty()) score = 40;
+        else if (f.kind == Kind::Waste || f.kind == Kind::Cell) score = t.empty() ? 15 : 30;
+        else if (t.kind == Kind::Cell) score = 0;
+        else if (settled) score = 0;
+        else if (t.empty()) score = reveals ? 20 : 0;
+        else score = empties ? 25 : 10;
+        if (score > 0) ranked.push_back({score, a});
+    }
+    std::stable_sort(ranked.begin(), ranked.end(), [](const auto& x, const auto& y) { return x.first > y.first; });
+    std::string s;
+    if (ranked.empty()) {
+        const std::string st = stockHelp();
+        s = st.empty() ? "Nothing useful can move now. Undo a few moves to try another way, or press Give up." : st;
+    } else {
+        std::string first = moveText(ranked[0].second, false);
+        first[0] = static_cast<char>(first[0] - 'a' + 'A');
+        s = first + ".";
+        for (size_t i = 1; i < ranked.size(); ++i) {
+            const Action& b = ranked[i].second;
+            if (b.args[0] == ranked[0].second.args[0] && b.args[1] == ranked[0].second.args[1]) continue;
+            s += " Or " + moveText(b, false) + ".";
+            break;
+        }
+    }
+    return s + " " + tip();
+}
+
 void Solitaire::doApply(const Action& a) {
     int turned = 0;
     switch (a.type) {
-    case kGiveUp: done_ = true; return;
+    case kGiveUp:
+        done_ = true;
+        say("You give up. " + resultText());
+        return;
     case kStock:
+        say(stockLog());
         doStock();
         ++moves_;
         settle();
@@ -160,6 +234,9 @@ void Solitaire::doApply(const Action& a) {
         break;
     case kMove: {
         const int from = a.args[0], count = a.args[1], to = a.args[2];
+        std::string text = moveText(a, true);
+        text[0] = static_cast<char>(text[0] - 'a' + 'A');
+        say(text + ".");
         auto& src = piles_[static_cast<size_t>(from)].cards;
         auto& dst = piles_[static_cast<size_t>(to)].cards;
         dst.insert(dst.end(), src.end() - count, src.end());
@@ -171,7 +248,10 @@ void Solitaire::doApply(const Action& a) {
         break;
     }
     }
-    if (onFoundations() == totalCards()) done_ = won_ = true;
+    if (onFoundations() == totalCards()) {
+        done_ = won_ = true;
+        say("You won!");
+    }
     const int p = progress();
     if (p > bestProgress_) {
         bestProgress_ = p;
@@ -230,8 +310,12 @@ Scene Solitaire::scene(int viewer, const std::vector<Pick>& sel) const {
             s.card = s.up ? p.cards[static_cast<size_t>(c)] : kNoCard;
             s.down = !s.up;
             s.sel = pi == selPile && c >= selIdx;
+            // Cards that can't be picked up now are greyed: face down, or
+            // face up under cards that don't make a run with them.
+            s.dim = p.kind == Kind::Tableau && (!s.up || !canLift(pi, p.size() - c));
             z.cards.push_back(s);
         }
+        if (z.lay == Lay::Pile) z.count = p.size();
         if (p.kind == Kind::Stock) {
             z.target = stockLegal();
         } else if (p.kind != Kind::Waste) {

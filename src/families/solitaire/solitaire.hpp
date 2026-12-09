@@ -44,6 +44,8 @@ public:
     Scene scene(int viewer, const std::vector<Pick>& sel) const override;
     PickResult pick(int viewer, std::vector<Pick>& sel, const Pick& p) const override;
     std::vector<Action> legalActions(int seat) const override;
+    // Tutorial help: the moves that can be made now and why, then a tip.
+    std::string tutorialHelp(int seat) const override;
 
     // For the tests and the computer player.
     const std::vector<Pile>& piles() const { return piles_; }
@@ -83,6 +85,12 @@ protected:
     virtual void addSidebar(std::vector<std::string>& lines) const { (void)lines; }
     virtual std::string extraResult() const { return ""; }
     virtual std::string stockHint() const { return ""; }
+    // Tutorial and log words.
+    virtual std::string buildReason(Card moving, Card onto) const = 0; // "red on black, one lower"
+    virtual std::string tip() const = 0;                               // a rule of thumb
+    virtual std::string stockHelp() const { return ""; }               // when nothing on the table moves
+    virtual std::string stockLog() const { return "You turn cards from the stock."; }
+    std::string moveText(const Action& a, bool log) const;
 
     // ---- Helpers -------------------------------------------------------------
     // Is the top `count` of pile `p` a descending run (by colour or suit)?

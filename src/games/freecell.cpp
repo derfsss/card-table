@@ -17,6 +17,7 @@ using namespace solitaire;
 enum Opt { kOptCells, kOptBuild, kOptMulti };
 enum Multi { kMultiSupermove = 0, kMultiOne = 1, kMultiRelaxed = 2 };
 
+constexpr std::uint64_t kTutorialSeed = 5;
 constexpr int kFirstFoundation = 0, kFirstColumn = 4, kColumns = 8, kFirstCell = kFirstColumn + kColumns;
 constexpr float kPitch = 100, kLeft = (kScreenW - (kColumns - 1) * kPitch - kCardW) / 2, kTop = 44, kTableauTop = 168;
 
@@ -30,13 +31,13 @@ public:
         for (int f = 0; f < 4; ++f) {
             Pile& p = piles_[static_cast<size_t>(kFirstFoundation + f)];
             p.kind = Kind::Foundation;
-            p.x = kLeft + (4 + f) * kPitch;
+            p.x = kLeft + (4 + f) * kPitch + 16; // a gap between the cells and the foundations
             p.y = kTop;
         }
         for (int c = 0; c < cells; ++c) {
             Pile& p = piles_[static_cast<size_t>(kFirstCell + c)];
             p.kind = Kind::Cell;
-            p.x = kLeft + c * kPitch;
+            p.x = kLeft + c * kPitch - 16;
             p.y = kTop;
         }
         for (int c = 0; c < kColumns; ++c) {
@@ -111,6 +112,44 @@ protected:
             lines.push_back("Cards you can move at once: " + std::to_string((cells + 1) << cols) +
                             (cols ? " (half that to an empty column)" : ""));
         }
+    }
+
+    // ---- Tutorial -------------------------------------------------------------
+    std::vector<TutorialNote> tutorialTour(int /*viewer*/) const override {
+        const int cells = static_cast<int>(piles_.size()) - kFirstCell;
+        const std::string build = bySuit() ? "in the same suit: the 6 of Spades on the 7 of Spades"
+                                           : "in alternating colours: a red 6 on a black 7";
+        std::vector<TutorialNote> t = {
+            {"Welcome to FreeCell. The aim is to move all 52 cards up to the foundations: one pile for each suit, "
+             "from the Ace up to the King. Every card is face up, so almost every deal can be won.",
+             kPointNothing},
+            {"These eight columns are the tableau. Only the top card of a column moves, onto a card one higher " +
+                 build + ". Any card may go into an empty column.",
+             kFirstColumn + 3},
+            {"The foundations start with the Aces and build up in suit: Ace, 2, 3 and so on to the King. Cards "
+             "never come back down.",
+             kFirstFoundation},
+        };
+        if (cells > 0)
+            t.push_back({"These are the free cells. Each holds any one card while you dig out the cards you need. "
+                         "Don't fill them all: empty cells keep you free to move.",
+                         kFirstCell});
+        if (setup_.opt(kOptMulti) == kMultiSupermove)
+            t.push_back({"A run in order may move together if the free cells and empty columns would let you move "
+                         "it one card at a time. The side panel shows how many cards that is now.",
+                         kPointSidebar});
+        t.push_back({"To move a card, click it, then click where it goes. Click a card twice to send it to its "
+                     "foundation. Give up ends the game when you are stuck; Undo takes moves back.",
+                     kPointButtons});
+        return t;
+    }
+
+    std::string buildReason(Card moving, Card /*onto*/) const override {
+        if (bySuit()) return "same suit, one lower";
+        return std::string(isRed(moving) ? "red on black" : "black on red") + ", one lower";
+    }
+    std::string tip() const override {
+        return "Tip: free the Aces and 2s, and keep cells and columns empty.";
     }
 
     // ---- Computer player ------------------------------------------------------
@@ -401,6 +440,7 @@ const GameInfo& freecellInfo() {
              {"Standard", "One card at a time", "Any number"}, 0},
         },
         &create,
+        kTutorialSeed,
     };
     return info;
 }

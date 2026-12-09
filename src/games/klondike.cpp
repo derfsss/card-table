@@ -15,6 +15,7 @@ using namespace solitaire;
 enum Opt { kOptDraw, kOptPasses, kOptScoring, kOptBack };
 enum Scoring { kScoreNone = 0, kScoreStandard = 1, kScoreVegas = 2 };
 
+constexpr std::uint64_t kTutorialSeed = 19;
 constexpr int kStockPile = 0, kWastePile = 1, kFirstFoundation = 2, kFirstColumn = 6, kColumns = 7;
 constexpr float kPitch = 100, kLeft = (kScreenW - (kColumns - 1) * kPitch - kCardW) / 2, kTop = 44, kTableauTop = 168;
 
@@ -118,7 +119,7 @@ protected:
     // A draw-3 waste shows the cards of the last turn, fanned.
     bool fanned(int p) const override { return p == kWastePile && draw() == 3; }
     int firstShown(int p) const override {
-        if (!fanned(p)) return 0;
+        if (!fanned(p)) return Solitaire::firstShown(p);
         const int n = piles_[kWastePile].size();
         return std::max(0, n - std::max(1, lastTurn_));
     }
@@ -143,6 +144,49 @@ protected:
         if (!piles_[kStockPile].empty()) return " Click the stock to turn cards.";
         if (stockLegal()) return " Click the empty stock to turn the waste over.";
         return "";
+    }
+
+    // ---- Tutorial -------------------------------------------------------------
+    std::vector<TutorialNote> tutorialTour(int /*viewer*/) const override {
+        const std::string turn = draw() == 1 ? "one card" : "three cards";
+        const int left = redealsLeft();
+        return {
+            {"Welcome to Klondike. The aim is to move all 52 cards up to the foundations: one pile for each suit, "
+             "from the Ace up to the King.",
+             kPointNothing},
+            {"These seven columns are the tableau. Build them down in alternating colours: a red 6 on a black 7. "
+             "A face-up card moves together with the cards on top of it.",
+             kFirstColumn + 3},
+            {"The face-down cards are the problem. When you move the last face-up card off a column, the card "
+             "under it turns over. Only a King may go into an empty column.",
+             kFirstColumn + 6},
+            {"The foundations start with the Aces and build up in suit: Ace, 2, 3 and so on to the King.",
+             kFirstFoundation},
+            {"When nothing else helps, click the stock to turn " + turn + " over onto the waste." +
+                 (left < 0 ? " When it runs out, click its empty place to go through the waste again."
+                           : left == 0 ? " You may go through it only once." : " You may go through it three times."),
+             kStockPile},
+            {"The top card of the waste may be played to the tableau or to a foundation.", kWastePile},
+            {"To move a card, click it, then click where it goes. Click a card twice to send it to its foundation. "
+             "Give up ends the game when you are stuck; Undo takes moves back.",
+             kPointButtons},
+        };
+    }
+
+    std::string buildReason(Card moving, Card /*onto*/) const override {
+        return std::string(isRed(moving) ? "red on black" : "black on red") + ", one lower";
+    }
+    std::string tip() const override {
+        return "Tip: turning up face-down cards matters most.";
+    }
+    std::string stockHelp() const override {
+        if (!piles_[kStockPile].empty()) return "Nothing on the table can move: click the stock to turn more cards.";
+        if (stockLegal()) return "The stock is used up: click its empty place to turn the waste over and go through it again.";
+        return "";
+    }
+    std::string stockLog() const override {
+        if (piles_[kStockPile].empty()) return "You turn the waste over to make a new stock.";
+        return draw() == 1 ? "You turn a card from the stock." : "You turn three cards from the stock.";
     }
 
     // ---- Computer player ------------------------------------------------------
@@ -236,6 +280,7 @@ const GameInfo& klondikeInfo() {
              {"Allowed", "Not allowed"}, 0},
         },
         &create,
+        kTutorialSeed,
     };
     return info;
 }

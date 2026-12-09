@@ -16,6 +16,7 @@ using namespace solitaire;
 
 enum Opt { kOptSuits, kOptDeal, kOptScoring };
 
+constexpr std::uint64_t kTutorialSeed = 149;
 constexpr int kStockPile = 0, kFirstFoundation = 1, kFoundations = 8, kFirstColumn = 9, kColumns = 10;
 constexpr float kPitch = 100, kLeft = (kScreenW - (kColumns - 1) * kPitch - kCardW) / 2, kTop = 44, kTableauTop = 168;
 
@@ -99,6 +100,7 @@ protected:
             for (int f = 0; f < kFoundations; ++f) {
                 Pile& fd = piles_[static_cast<size_t>(kFirstFoundation + f)];
                 if (!fd.empty()) continue;
+                say(std::string("A run of ") + suitName(suitOf(p.top())) + " from King to Ace is finished.");
                 for (int k = 0; k < 13; ++k) {
                     fd.cards.push_back(p.cards.back()); // Ace first: the King ends on top
                     p.cards.pop_back();
@@ -140,6 +142,43 @@ protected:
         return " Click the stock to deal a row.";
     }
 
+    // ---- Tutorial -------------------------------------------------------------
+    std::vector<TutorialNote> tutorialTour(int /*viewer*/) const override {
+        return {
+            {"Welcome to Spider. The aim is to build eight runs, each from King down to Ace in one suit. A finished "
+             "run leaves the table by itself; when all eight are gone, you have won.",
+             kPointNothing},
+            {"These ten columns are the tableau. Any card may go on a card one higher, of any suit: a 6 on any 7. "
+             "But cards move together only when they are a run in one suit.",
+             kFirstColumn + 4},
+            {"When you move the last face-up card off a column, the card under it turns over. Any card or one-suit "
+             "run may go into an empty column.",
+             kFirstColumn + 9},
+            {"Finished runs, King to Ace in one suit, go here.", kFirstFoundation},
+            {"When you are stuck, click the stock to deal a new row: one card onto every column. There are five "
+             "deals." +
+                 std::string(setup_.opt(kOptDeal) == 0 ? " Every column must have a card before you deal." : ""),
+             kStockPile},
+            {"To move cards, click a card, then click where it goes. Click it twice to let the game choose. Give up "
+             "ends the game when you are stuck; Undo takes moves back.",
+             kPointButtons},
+        };
+    }
+
+    std::string buildReason(Card moving, Card onto) const override {
+        return sameSuit(moving, onto) ? "same suit, one lower" : "any suit, one lower";
+    }
+    std::string tip() const override {
+        return "Tip: build in one suit where you can: only one-suit runs move together.";
+    }
+    std::string stockHelp() const override {
+        if (stockLegal()) return "Nothing useful moves on the table: click the stock to deal a new row.";
+        if (!piles_[kStockPile].empty())
+            return "Fill the empty column first (any card or one-suit run can go there); then you can deal.";
+        return "";
+    }
+    std::string stockLog() const override { return "You deal a new row."; }
+
     // ---- Computer player ------------------------------------------------------
     // Searches the moves on the table (best first, a couple of thousand
     // positions; face-down cards count as unknown even when turned up) for
@@ -177,16 +216,18 @@ private:
 
     // The fill before a deal: the smallest run not already on the next card of its suit.
     bool fillMove(Action& out) const {
-        int bestScore = -1000;
+        int bestScore = -10000;
         for (const Action& a : legalActions(0)) {
             if (a.type != kMove || !piles_[static_cast<size_t>(a.args[2])].empty()) continue;
             const Pile& f = piles_[static_cast<size_t>(a.args[0])];
             const int count = a.args[1];
-            if (count >= f.size() || (count < f.up() && isRun(a.args[0], count + 1, true))) continue;
-            const int sc = -count + (count == f.up() ? 50 : 0);
+            if (count >= f.size()) continue;
+            // Best: a whole run that turns up a card; worst: splitting a run.
+            const bool splits = count < f.up() && isRun(a.args[0], count + 1, true);
+            const int sc = -count + (count == f.up() ? 50 : 0) - (splits ? 100 : 0);
             if (sc > bestScore) out = a, bestScore = sc;
         }
-        return bestScore > -1000;
+        return bestScore > -10000;
     }
 
     int value(const Node& n) const {
@@ -195,7 +236,7 @@ private:
         int v = 1000 * n.runs - 4 * n.depth;
         for (const Col& c : n.col) {
             v -= 60 * c.down;
-            if (c.up.empty() && c.down == 0 && emptyGood) v += 100;
+            if (c.up.empty() && c.down == 0) v += emptyGood ? 100 : -15; // else it must be filled again
             for (size_t i = 1; i < c.up.size(); ++i)
                 if (link(c.up[i - 1], c.up[i])) v += 10;
         }
@@ -318,6 +359,7 @@ const GameInfo& spiderInfo() {
              {"None", "Score"}, 1},
         },
         &create,
+        kTutorialSeed,
     };
     return info;
 }
