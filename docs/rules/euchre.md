@@ -96,3 +96,22 @@ The first side to reach **10 points** wins.
 - **Defending alone against a partnership:** pagat mentions some players
   only allow it against a lone maker; Card Table allows it whenever the
   option is on.
+
+## Playing in Card Table
+
+- **First round:** press **Pass** or **Order up** (the dealer's button says
+  **Pick up**). Set **Go alone: yes** before bidding to play alone. When a
+  maker goes alone, a defender may press **Defend alone**.
+- **Second round:** press the button for the suit you name, or **Pass**.
+- **Dealer's discard:** after picking up the up-card, click a card to throw
+  away.
+- **Playing:** click a card; cards you may not play are greyed out. Trumps,
+  with the left bower among them, are sorted to the right of your hand.
+
+## Computer players
+
+- **Beginner** bids and plays by simple rules of thumb.
+- **Normal** values its hand by its trumps and bowers to decide whether to
+  order up, name trumps or go alone, and plays with its partner.
+- **Expert** bids like Normal and tries each card it could play against 100
+  guesses at the hidden hands.

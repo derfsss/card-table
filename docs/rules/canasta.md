@@ -148,3 +148,24 @@ standard rules** puts them all back to the defaults below.
 - **The pile's cards are public knowledge:** cards taken from the pile are
   treated as known by everyone (players could remember them), so computer
   players see which cards each player picked up.
+
+## Playing in Card Table
+
+- **Drawing:** click the stock. To take the pile, first select the hand cards
+  you will meld with its top card, then click the pile.
+- **Melding:** select cards, then press **Meld** (your first meld must reach
+  the minimum shown in the sidebar). Click a meld of your side to add the
+  selected cards to it.
+- **Discarding:** click a card and press **Discard**, or drop a single
+  selected card on the discard pile.
+- Red threes are laid out and replaced for you. A frozen pile has a gold
+  edge; a finished canasta is shown as a squared pile of seven.
+
+## Computer players
+
+- **Beginner** often misses chances to take the pile and discards at random.
+- **Normal** builds its first meld from natural cards first, spends as few
+  wild cards as it can, discards black threes and avoids ranks the next side
+  has melded.
+- **Expert** also keeps pairs for taking the pile and saves wild cards to
+  finish canastas.

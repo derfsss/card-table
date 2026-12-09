@@ -91,3 +91,23 @@ hand, the higher score wins.
   nil, or Look at my cards) when it is their turn to bid; until then their
   cards stay face down.
 - **Bidding zero without nil:** with nil bids not allowed, the lowest bid is 1.
+
+## Playing in Card Table
+
+- **Bidding:** press one of the bid buttons (**Nil** and 1 to 13). When blind
+  nil is allowed, press **Blind nil** or **Look at my cards** before your
+  cards are shown.
+- **Blind nil swap:** click two cards, then press **Pass 2 cards**.
+- **Playing:** click a card. Cards you may not play are greyed out; spades
+  can't be led until they are broken (unless the option allows it).
+- Bids, tricks won, bags and the scores are on the name plates and in the
+  sidebar.
+
+## Computer players
+
+- **Beginner** bids and plays by simple rules of thumb.
+- **Normal** counts its sure tricks to bid, then plays to make its side's
+  contract, set the opponents, avoid bags, protect a partner's nil and break
+  an opponent's nil.
+- **Expert** also tries bids one either side of its count (and nil), and
+  tries each card it could play against guesses at the hidden hands.

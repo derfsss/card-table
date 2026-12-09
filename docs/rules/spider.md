@@ -63,3 +63,19 @@ finished.
   undo takes back the move and its point, so an undone move costs nothing.
 - **The end:** you click **Give up** when you are stuck; the game ends with
   the count of cards on the foundations.
+
+## Playing in Card Table
+
+- Click a card to pick it up (with the cards on it), then click the column
+  where it goes. Clicking the same card twice moves it to the best column.
+- Click the stock to deal a new row. Finished runs from King to Ace go off
+  by themselves.
+- **Undo** takes back moves; **Give up** (pressed twice) ends the game.
+
+## Computer players
+
+In Card Table the computer plays solitaire only for "Suggest a move" and
+"Do it for me" in the tutorial. It searches a few hundred positions ahead,
+valuing finished runs, turned-up cards and same-suit links, and deals when
+nothing improves. It wins about 62% of one-suit deals, 15% of two-suit
+deals and rarely four. The tutorial uses one suit.

@@ -161,7 +161,7 @@ bool App::init(SDL_Window* w, SDL_Renderer* r, const std::string& prefOverride) 
         prefDir = prefOverride;
         if (prefDir.back() != '/' && prefDir.back() != '\\') prefDir += '/';
     } else {
-        char* p = SDL_GetPrefPath("CardTable", "CardTable");
+        char* p = SDL_GetPrefPath("", "Card Table");
         prefDir = p ? p : "";
         SDL_free(p);
     }

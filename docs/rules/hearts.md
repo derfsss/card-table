@@ -79,3 +79,20 @@ Defaults follow pagat.com's standard rules, with one exception: "No points
 on the first trick" is not in pagat's standard rules (pagat lists it as
 something "some play"). It is on by default because most computer versions
 of Hearts play it, so players expect it.
+
+## Playing in Card Table
+
+- **Passing:** click three cards (click again to put one back), then press
+  **Pass cards**.
+- **Playing:** click a card. Cards you may not play are greyed out.
+- **Shooting the moon:** with "Shooter chooses", two buttons ask whether to
+  take 26 off your own score or add 26 to everyone else's.
+
+## Computer players
+
+- **Beginner** passes and plays by simple rules of thumb.
+- **Normal** passes its danger cards (high spades and hearts, short-suit high
+  cards), ducks under the winning card, and throws away points when it can't
+  follow suit.
+- **Expert** tries each card it could play against many guesses at the hidden
+  hands, playing each one out with the Normal player, and picks the best.

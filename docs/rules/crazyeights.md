@@ -90,3 +90,20 @@ hand is played.
   games, with the lowest total winning, are Card Table's own choice.
 - **Seats:** pagat allows up to 8 players (with two packs); Card Table
   allows 2 to 6 with one pack.
+
+## Playing in Card Table
+
+- **Playing:** click a card; cards you can't play are greyed out.
+- **An eight:** after playing it, press the button for the suit you name.
+- **Drawing:** click the stock or press **Draw** (when the drawing option
+  allows it). With "may play the card drawn", you can play the drawn card or
+  press **Pass**. After a Two (with special cards on), the button says how
+  many you must draw.
+
+## Computer players
+
+- **Beginner** plays a random card that fits.
+- **Normal** keeps its eights back, plays the suit it holds most of, and
+  names its longest suit.
+- **Expert** tries each choice against guesses at the hidden hands that
+  respect what it has seen (a player who drew on a suit holds none of it).

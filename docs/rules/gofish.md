@@ -53,3 +53,18 @@ the place (Card Table lists them in seat order).
   dealer is the last seat, so the first seat starts.
 - **Books in the deal:** a player dealt four of a kind puts the book down at
   once.
+
+## Playing in Card Table
+
+- **Asking:** click one of your cards, then click the hand of the player you
+  ask (or press their **Ask** button).
+- Books of four are laid down in front of their owner for you.
+- The sidebar lists what each player is known to hold, so you remember as
+  much as the computer does.
+
+## Computer players
+
+- **Beginner** asks at random.
+- **Normal** asks first for what a player is known to hold, then for the
+  rank most likely to be found.
+- **Expert** also prefers ranks close to a book.

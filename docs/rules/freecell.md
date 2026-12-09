@@ -63,3 +63,17 @@ give up.
   themselves. Click a card twice to send it to its foundation.
 - **The end:** you click **Give up** when you are stuck; the game ends with
   the count of cards on the foundations.
+
+## Playing in Card Table
+
+- Click a card to pick it up (with the cards on it, up to the number you
+  may move), then click a column, a free cell or a foundation. Clicking the
+  same card twice sends it to a foundation if it can go.
+- **Undo** takes back moves; **Give up** (pressed twice) ends the game.
+
+## Computer players
+
+In Card Table the computer plays solitaire only for "Suggest a move" and
+"Do it for me" in the tutorial. It plays safe cards to the foundations and
+searches a few thousand positions ahead for a win. It wins about 90% of
+deals.

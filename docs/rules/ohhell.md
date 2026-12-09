@@ -73,3 +73,20 @@ scores nothing for the hand. After the last hand, the highest total wins.
   has bid. Card Table takes each bid as final once made.
 - **Largest hand "as many as possible"** with three players is 17 cards
   (pagat mentions 13 for four and 17 for three as variations).
+
+## Playing in Card Table
+
+- **Bidding:** press a number button. With more than 13 cards in the hand a
+  **-** / **Bid N** / **+** stepper is shown instead. With the dealer's
+  restriction on, the dealer's forbidden bid is greyed out.
+- **Playing:** click a card; cards you may not play are greyed out.
+- Each player's bid and tricks won are on their name plate; the trump card
+  is shown beside the trick.
+
+## Computer players
+
+- **Beginner** bids and plays by simple rules of thumb.
+- **Normal** bids its estimated tricks and then plays to take exactly that
+  many: winning when it needs tricks, ducking when it has enough.
+- **Expert** tries each bid and each card it could play against guesses at
+  the hidden hands.

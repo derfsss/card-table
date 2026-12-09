@@ -61,3 +61,20 @@ not what you called, you pick up the pile and play goes on.
   whether they challenge.
 - **Players:** pagat allows 2 to 10 players (two or more packs for many).
   Card Table allows 3 to 6 with one pack.
+
+## Playing in Card Table
+
+- **Playing:** click the cards to play face down, then press **Play as**
+  (the rank you must call).
+- **Challenging:** after each play by someone else, press **Cheat!** or
+  **Let it go**. Everyone decides at the same time; when a challenge is made
+  the cards are turned up for all to see.
+
+## Computer players
+
+- **Beginner** bluffs with one or two random cards and challenges now and
+  then.
+- **Normal** tells the truth with everything it holds, bluffs with one card,
+  and challenges only plays it knows are lies or that would win the game.
+- **Expert** also bluffs with cards it won't need soon and challenges when
+  the chance that a play is true is low.

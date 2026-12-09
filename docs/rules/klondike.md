@@ -89,3 +89,20 @@ standard. Card Table's choices:
 - **The end:** Wikipedia says the game is lost when no "meaningful moves"
   are left. Card Table doesn't decide this for you: you click **Give up**,
   which ends the game with the count of cards on the foundations.
+
+## Playing in Card Table
+
+- Click a card to pick it up (with the cards on it), then click where it
+  goes. Clicking the same card twice sends it to a foundation if it can go.
+- Click the stock to turn cards; when it is empty, click it to turn the
+  waste over (if passes remain).
+- **Undo** takes back moves; **Give up** (pressed twice) ends the game.
+  **Info** shows the score and passes.
+
+## Computer players
+
+In Card Table the computer plays solitaire only for "Suggest a move" and
+"Do it for me" in the tutorial. It plays to the foundations first, then
+moves that turn up a face-down card, then cards from the waste, and turns
+the stock when nothing else helps. It wins about 40% of deals drawing one
+card and 12% drawing three.

@@ -89,3 +89,22 @@ standard rules** puts them all back to the defaults below.
   players and saves may state any valid place.)
 - **A taken top card as your last card:** if the card you just took from
   the top of the pile is the only card you have left, you may discard it.
+
+## Playing in Card Table
+
+- **Drawing:** click the stock, or a card in the spread discard pile. To take
+  a buried card, first select the hand cards you will meld it with, then
+  click it; the meld is made at once.
+- **Melding:** select cards, then press **Meld**. To lay off, select cards
+  and click a meld on the table.
+- **Discarding:** click a card and press **Discard**, or drop a single
+  selected card on the discard pile.
+- Each card on the table counts for the player who laid it down.
+
+## Computer players
+
+- **Beginner** looks only at the top discard and plays simply.
+- **Normal** values its hand as meldable points less deadwood, and considers
+  every card in the pile it could legally use.
+- **Expert** also values near-melds, is careful about big pickups when
+  someone is about to go out, and avoids feeding the next player.

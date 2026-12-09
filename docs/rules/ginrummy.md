@@ -100,3 +100,24 @@ the defaults below.
 - **Last two cards:** pagat mentions a variation in which the other player
   may take the last discard to knock; Card Table plays the standard rule
   (the hand is a draw).
+
+## Playing in Card Table
+
+- **Drawing:** click the stock or the discard pile. Before the first draw
+  you are offered the face-up card first.
+- **Discarding:** click a card, then press **Discard**, or **Knock** when
+  your deadwood allows it. **Gin!** and **Big Gin!** appear when you have
+  them.
+- Cards in your best sets and runs have a gold edge. After a knock both hands
+  are shown, arranged with the least deadwood. If you didn't knock, select
+  cards that fit the knocker's sets or runs to lay them off, then press
+  **Done**.
+
+## Computer players
+
+- **Beginner** takes a discard only to complete a meld and throws its
+  highest loose card (sometimes a random one).
+- **Normal** finds the arrangement with the least deadwood and discards to
+  keep it low while keeping cards that could make melds.
+- **Expert** also counts which cards it needs are still unseen, avoids
+  feeding its opponent, and sometimes holds on for Gin.

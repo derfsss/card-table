@@ -80,3 +80,20 @@ gives back any one card they don't want.
   back as many cards as were received.
 - **Exchange timing:** the President and the Vice-President choose the
   cards to give back at the same time, after receiving their cards.
+
+## Playing in Card Table
+
+- **Playing:** click a card, or several of the same rank, then press
+  **Play**. Cards that can't beat the current play are greyed out.
+- **Passing:** press **Pass**.
+- **The exchange:** the lower players' best cards move automatically; if
+  you are President (or Vice-President), click the cards to give back and
+  press **Give to** (the player who gets them).
+
+## Computer players
+
+- **Beginner** always plays the lowest cards that will do.
+- **Normal** leads its lowest sets, avoids breaking sets, and keeps twos and
+  jokers until someone is close to going out.
+- **Expert** tries each kind of play against the same guesses at the hidden
+  hands and picks the one that finishes highest.

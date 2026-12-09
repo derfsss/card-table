@@ -60,3 +60,17 @@ hand (4 points in a game of 5) may not score honours on that hand.
   Card Table counts games won and nothing else (no rubber bonus points).
 - **Revokes** can't happen: Card Table only lets you play a legal card.
 - **Honours with no trumps:** in a no-trump hand there are no honours.
+
+## Playing in Card Table
+
+- **Playing:** click a card; cards you may not play are greyed out.
+- The trump card turned up by the dealer is shown beside the trick until the
+  dealer plays it. Scores, games and honours are in the sidebar.
+
+## Computer players
+
+- **Beginner** plays by simple rules of thumb.
+- **Normal** leads from strength, follows partner's lead, wins cheaply and
+  trumps when it is void.
+- **Expert** tries each card it could play against guesses at the hidden
+  hands that respect the voids everyone has shown.
