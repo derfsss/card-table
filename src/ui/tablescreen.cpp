@@ -13,14 +13,19 @@ const Color kPanel{10, 30, 18, 200}, kPanelEdge{120, 160, 120, 200};
 constexpr float kRaise = 14;
 constexpr float kButtonsY = 505;
 
+// The same pacing as Pioneer: seconds between computer moves at Slow,
+// Normal, Fast and Instant. At Instant a whole burst of moves runs each frame.
 double aiDelay(int speed) {
-    static const double d[] = {1.3, 0.75, 0.35, 0.0};
+    static const double d[] = {1.1, 0.55, 0.18, 0.0};
     return d[std::clamp(speed, 0, 3)];
 }
+constexpr int kInstantBudget = 400; // computer moves per frame at Instant
+constexpr double kSummarySeconds = 4.0;
 } // namespace
 
-TableScreen::TableScreen(App& app, std::unique_ptr<Match> m)
-    : app_(app), m_(std::move(m)), aiRng_(m_->setup().seed * 2654435761ull + 17), hideRng_(m_->setup().seed + 5) {
+TableScreen::TableScreen(App& app, std::unique_ptr<Match> m, bool tutorial)
+    : app_(app), m_(std::move(m)), aiRng_(m_->setup().seed * 2654435761ull + 17), hideRng_(m_->setup().seed + 5),
+      tutorial_(tutorial) {
     lastShownPause_ = m_->pauseId(); // a resumed game doesn't repeat an old summary
     rulesText_ = app_.rulesText(m_->setup().game);
     aiWait_ = aiDelay(app_.settings.aiSpeed) + 0.4;
@@ -30,7 +35,172 @@ TableScreen::TableScreen(App& app, std::unique_ptr<Match> m)
     chooseViewer();
     // With more than one person at this screen, the first one takes it too.
     if (humanSeats() > 1 && viewer_ >= 0) coverFor_ = viewer_;
+    if (tutorial_) {
+        tour_ = m_->tutorialTour(std::max(viewer_, 0));
+        logShown_ = m_->log().size(); // the tour covers the deal
+    }
     app_.play(kSfxShuffle);
+}
+
+// ---- Tutorial -------------------------------------------------------------
+
+bool TableScreen::hasUnseenLog() const {
+    for (size_t i = logShown_; i < m_->log().size(); ++i)
+        if (m_->log()[i].seat < 0 || m_->log()[i].seat == viewer_) return true;
+    return false;
+}
+
+std::string TableScreen::unseenLog() {
+    std::string out;
+    for (; logShown_ < m_->log().size(); ++logShown_) {
+        const LogLine& l = m_->log()[logShown_];
+        if (l.seat < 0 || l.seat == viewer_) out += (out.empty() ? "" : "\n") + asciiText(l.text);
+    }
+    return out;
+}
+
+std::string TableScreen::describe(const Action& a) const {
+    auto c = m_->clone();
+    const size_t before = c->log().size();
+    if (!c->apply(a)) return "";
+    std::string out;
+    for (size_t i = before; i < c->log().size(); ++i) {
+        const LogLine& l = c->log()[i];
+        if (l.seat < 0 || l.seat == viewer_) out += (out.empty() ? "" : " ") + asciiText(l.text);
+    }
+    return out;
+}
+
+Rect TableScreen::pointRect(const Scene& sc, int point) const {
+    switch (point) {
+    case kPointSidebar: return {8, 38, 232, 170};
+    case kPointLog: return {1096, 440, 178, 272};
+    case kPointPrompt: return {kScreenW / 2 - 300, 2, 600, 28};
+    case kPointButtons: return {kScreenW / 2 - 260, 500, 520, 44};
+    case kPointTags:
+        for (const SeatTag& t : sc.tags)
+            if (t.seat == viewer_) return {t.x - 80, t.y - 24, 160, 48};
+        return {0, 0, 0, 0};
+    default: break;
+    }
+    for (const Zone& z : sc.zones)
+        if (z.id == point) {
+            Rect r = zoneRect(z);
+            if (r.w < 8) r = {z.x, z.y, kCardW * z.scale, kCardH * z.scale};
+            return r;
+        }
+    return {0, 0, 0, 0};
+}
+
+bool TableScreen::drawTutorial(const Scene& sc, bool myTurn, bool overlay) {
+    auto& g = app_.gfx;
+    auto& in = app_.in;
+    const tabletop::Input none{};
+    const tabletop::Input& bin = overlay ? none : in;
+    if (tutorialHidden_) {
+        tutorialBox_ = {0, 0, 0, 0};
+        if (g.button(bin, kScreenW - 480, 4, 130, 24, "Show tutorial", true, true, Font::Small)) {
+            tutorialHidden_ = false;
+            logShown_ = m_->log().size(); // carry on from here
+        }
+        return false;
+    }
+    // What the box says now, and whether the game waits for it.
+    std::string title, text;
+    Rect target{0, 0, 0, 0};
+    bool holds = false;
+    enum { kTour, kNarrate, kHelp, kWatch } mode = kWatch;
+    if (tourStep_ < tour_.size()) {
+        mode = kTour;
+        title = "Tutorial  " + std::to_string(tourStep_ + 1) + " of " + std::to_string(tour_.size());
+        text = asciiText(tour_[tourStep_].text);
+        target = pointRect(sc, tour_[tourStep_].point);
+        holds = true;
+    } else if (!narration_.empty()) {
+        mode = kNarrate;
+        title = "What just happened";
+        text = narration_;
+        holds = true;
+    } else if (myTurn) {
+        mode = kHelp;
+        title = "Your turn";
+        // Moves made meanwhile (others acting at the same time) come first.
+        const size_t keep = logShown_;
+        const std::string meanwhile = unseenLog();
+        logShown_ = keep;
+        if (!meanwhile.empty()) text = "Just now: " + meanwhile + "\n\n";
+        text += asciiText(m_->tutorialHelp(viewer_));
+        if (!suggestion_.empty()) text += "\n\nSuggestion: " + suggestion_;
+    } else {
+        title = "Watching";
+        text = "The others are playing. Each move is explained as it happens.";
+    }
+    // The box: top right, or top left when it would cover what it points at.
+    // Wide and short: the top right corner between the top seat and the
+    // right-hand seat is the free space at most tables.
+    const float w = 520;
+    float x = kScreenW - w - 8, y = 38;
+    const float th = g.textWrapped(text, 0, 0, w - 28, Color{}, Font::Small, false);
+    const float h = th + 96;
+    const Rect box{x, y, w, h};
+    auto overlaps = [](const Rect& a, const Rect& b) {
+        return a.w > 0 && b.w > 0 && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    };
+    if (overlaps(box, target)) x = 250;
+    if (overlaps(Rect{x, y, w, h}, target)) y = kScreenH - h - 140;
+    if (target.w > 0) {
+        const Uint8 a = static_cast<Uint8>(160 + 90 * ((SDL_GetTicks() / 400) % 2));
+        const Color gold{236, 196, 90, a};
+        for (int k = 0; k < 3; ++k) g.rect(target.x - 4 - k, target.y - 4 - k, target.w + 8 + 2 * k, target.h + 8 + 2 * k, gold);
+        g.line(x + (target.x > x ? w : 0), y + 30, target.x + target.w / 2, target.y + target.h / 2, 2, gold);
+    }
+    tutorialBox_ = {x, y, w, h};
+    g.panel(x, y, w, h, Color{40, 30, 8, 240}, Color{236, 196, 90});
+    g.text(title, x + 14, y + 10, Color{236, 196, 90}, Font::Normal);
+    g.textWrapped(text, x + 14, y + 40, w - 28, Color{250, 246, 232}, Font::Small);
+    const float by = y + h - 42;
+    if (g.button(bin, x + w - 76, y + 6, 66, 24, "Hide", true, false, Font::Small)) {
+        // Hidden, the game plays on like a normal one.
+        tutorialHidden_ = true;
+        tourStep_ = tour_.size();
+        narration_.clear();
+        return false;
+    }
+    const bool autoPress = autoNext > 0 && !overlay && (mode == kTour || mode == kNarrate || mode == kHelp);
+    if (autoPress) --autoNext;
+    if (mode == kTour) {
+        if (g.button(bin, x + 14, by, 120, 32, "Skip tour", true, false, Font::Small)) tourStep_ = tour_.size();
+        if (g.button(bin, x + w - 134, by, 120, 32, "Next", true, true, Font::Small) || (!overlay && in.enter) ||
+            autoPress)
+            ++tourStep_;
+    } else if (mode == kNarrate) {
+        if (g.button(bin, x + w - 134, by, 120, 32, "Next", true, true, Font::Small) || (!overlay && in.enter) ||
+            autoPress) {
+            narration_.clear();
+            suggestion_.clear();
+            hasSuggestion_ = false;
+        }
+    } else if (mode == kHelp) {
+        if (g.button(bin, x + 14, by, 160, 32, "Suggest a move", true, false, Font::Small) ||
+            (autoPress && !hasSuggestion_)) {
+            const SeatSetup& me = m_->setup().seats[static_cast<size_t>(viewer_)];
+            (void)me;
+            auto h2 = m_->hiddenCopy(viewer_, hideRng_);
+            suggested_ = h2->aiAction(viewer_, 2, aiRng_);
+            hasSuggestion_ = m_->isLegal(suggested_);
+            suggestion_ = hasSuggestion_ ? describe(suggested_) : "";
+            if (hasSuggestion_ && suggestion_.empty()) suggestion_ = "(this move adds nothing to the log)";
+        }
+        if (hasSuggestion_ && (g.button(bin, x + 184, by, 140, 32, "Do it for me", true, true, Font::Small) ||
+                               autoPress)) {
+            const Action a = suggested_;
+            hasSuggestion_ = false;
+            suggestion_.clear();
+            sel_.clear();
+            applyAction(a);
+        }
+    }
+    return holds;
 }
 
 int TableScreen::humanSeats() const {
@@ -54,26 +224,40 @@ void TableScreen::chooseViewer() {
 }
 
 void TableScreen::applyAction(const Action& a) {
+    // Tutorial: what happened before your own move has been seen; what your
+    // move causes (a trick won) is explained next.
+    if (tutorial_ && viewer_ >= 0 && a.seat == viewer_ && m_->isLegal(a)) logShown_ = m_->log().size();
     if (!m_->apply(a)) return;
-    app_.play(kSfxCard);
-    app_.writeText(app_.autosavePath(), saveMatch(*m_));
+    // Saving and sounds happen once a frame (flush), not once a move, so
+    // Instant speed isn't slowed down by them.
+    dirty_ = true;
+    soundCard_ = true;
     if (m_->pauseId() != lastShownPause_) {
         lastShownPause_ = m_->pauseId();
         pauseText_ = m_->pauseText();
         showPause_ = true;
+        pauseTimer_ = 0;
     }
-    const int before = viewer_;
     chooseViewer();
     const auto w = m_->waitingOn();
-    if (std::find(w.begin(), w.end(), viewer_) != w.end() && (before != viewer_ || true) && humanSeats() > 0 &&
-        !m_->setup().seats[static_cast<size_t>(std::max(0, viewer_))].ai && coverFor_ < 0 && !showPause_)
-        if (a.seat != viewer_) app_.play(kSfxTurn);
+    if (viewer_ >= 0 && a.seat != viewer_ && std::find(w.begin(), w.end(), viewer_) != w.end() &&
+        !m_->setup().seats[static_cast<size_t>(viewer_)].ai && coverFor_ < 0 && !showPause_)
+        soundTurn_ = true;
     aiWait_ = aiDelay(app_.settings.aiSpeed);
     if (m_->over()) finished();
 }
 
 void TableScreen::finished() {
-    std::remove(app_.autosavePath().c_str());
+    dirty_ = false;
+    if (!tutorial_) std::remove(app_.autosavePath().c_str());
+}
+
+void TableScreen::flush() {
+    if (dirty_ && !m_->over() && !tutorial_) app_.writeText(app_.autosavePath(), saveMatch(*m_));
+    dirty_ = false;
+    if (soundTurn_) app_.play(kSfxTurn);
+    else if (soundCard_) app_.play(kSfxCard);
+    soundCard_ = soundTurn_ = false;
 }
 
 void TableScreen::undo() {
@@ -90,16 +274,56 @@ void TableScreen::undo() {
 }
 
 void TableScreen::runComputers(double dt) {
-    if (m_->over() || showPause_ || coverFor_ >= 0) return;
     aiWait_ -= dt;
     if (aiWait_ > 0) return;
-    for (int s : m_->waitingOn()) {
-        const SeatSetup& seat = m_->setup().seats[static_cast<size_t>(s)];
-        if (!seat.ai) continue;
-        auto h = m_->hiddenCopy(s, hideRng_);
-        applyAction(h->aiAction(s, seat.level, aiRng_));
-        return; // one at a time, so each can be seen
+    if (tutorial_ && !tutorialHidden_) {
+        if (tourStep_ < tour_.size() || !narration_.empty() || m_->over() || showPause_ || coverFor_ >= 0) return;
+        const auto w = m_->waitingOn();
+        // When you act at the same time as the computers (passing, say), their
+        // moves don't hold you up: you see them together afterwards.
+        const bool together = viewer_ >= 0 && std::find(w.begin(), w.end(), viewer_) != w.end();
+        if (!together && hasUnseenLog()) {
+            narration_ = unseenLog(); // what led up to this move first
+            return;
+        }
+        for (int s : w)
+            if (m_->setup().seats[static_cast<size_t>(s)].ai) {
+                const SeatSetup& seat = m_->setup().seats[static_cast<size_t>(s)];
+                auto h = m_->hiddenCopy(s, hideRng_);
+                applyAction(h->aiAction(s, seat.level, aiRng_));
+                if (!together) narration_ = unseenLog();
+                aiWait_ = together ? 0.0 : 0.35;
+                return;
+            }
+        return;
     }
+    // One move at a time so each can be seen; at Instant, a burst of moves a
+    // frame, stopping as soon as a person has something to do or see.
+    int budget = app_.settings.aiSpeed >= 3 ? kInstantBudget : 1;
+    while (budget-- > 0) {
+        if (m_->over() || showPause_ || coverFor_ >= 0) return;
+        int who = -1;
+        for (int s : m_->waitingOn())
+            if (m_->setup().seats[static_cast<size_t>(s)].ai) {
+                who = s;
+                break;
+            }
+        if (who < 0) return;
+        const SeatSetup& seat = m_->setup().seats[static_cast<size_t>(who)];
+        auto h = m_->hiddenCopy(who, hideRng_);
+        const Action a = h->aiAction(who, seat.level, aiRng_);
+        const auto before = m_->history().size();
+        applyAction(a);
+        if (m_->history().size() == before) {
+            SDL_Log("Computer chose an illegal move for seat %d in %s", who, m_->setup().game.c_str());
+            return;
+        }
+    }
+}
+
+bool TableScreen::summaryClosesItself() const {
+    if (humanSeats() == 0) return pauseTimer_ >= std::min(kSummarySeconds, aiDelay(app_.settings.aiSpeed) * 4);
+    return app_.settings.summaries == 1 && pauseTimer_ >= kSummarySeconds;
 }
 
 // ---- Drawing --------------------------------------------------------------
@@ -252,8 +476,12 @@ bool TableScreen::frame(double dt) {
     drawLog();
     drawTopStrip(sc);
 
-    const bool overlay = showPause_ || coverFor_ >= 0 || showRules_ || confirmLeave_ || (m_->over() && !resultShown_);
+    const bool overlay =
+        showPause_ || coverFor_ >= 0 || showRules_ || showMenu_ || (m_->over() && !resultShown_);
     bool consumed = false;
+    // The tutorial box holds up play while it explains (tour, last moves).
+    const bool tutorialHolds = tutorial_ && !tutorialHidden_ &&
+                               (tourStep_ < tour_.size() || !narration_.empty());
 
     // Top-right: Menu, Rules, Undo (solo), Info (solo).
     float bx = kScreenW - 8;
@@ -264,8 +492,10 @@ bool TableScreen::frame(double dt) {
         consumed = consumed || hit;
         return hit;
     };
-    if (topButton("Menu")) confirmLeave_ = !m_->over() ? true : false, consumed = true;
-    if (m_->over() && consumed) return false;
+    if (topButton("Menu")) {
+        if (m_->over() && resultShown_) return false;
+        showMenu_ = true;
+    }
     if (topButton("Rules")) showRules_ = true;
     if (solo) {
         if (topButton("Undo", !m_->history().empty())) undo();
@@ -280,7 +510,8 @@ bool TableScreen::frame(double dt) {
     for (const Button& b : sc.buttons) {
         const std::string label = asciiText(b.label);
         const float w = g.textWidth(label, solo ? Font::Small : Font::Normal) + 40;
-        if (g.button(overlay || !myTurn ? tabletop::Input{} : in, x, y, w, bh, label, b.enabled && myTurn, false,
+        if (g.button(overlay || !myTurn || tutorialHolds ? tabletop::Input{} : in, x, y, w, bh, label,
+                     b.enabled && myTurn, false,
                      solo ? Font::Small : Font::Normal)) {
             consumed = true;
             const PickResult r = m_->pick(viewer_, sel_, {Pick::ButtonPick, -1, -1, b.id});
@@ -289,8 +520,15 @@ bool TableScreen::frame(double dt) {
         x += w + 10;
     }
 
+    if (tutorial_ && !m_->over()) {
+        const size_t before = m_->history().size();
+        drawTutorial(sc, myTurn, overlay);
+        consumed = consumed || m_->history().size() != before ||
+                   (tutorialBox_.w > 0 && tutorialBox_.contains(in.mx, in.my));
+    }
+
     // Clicks on the table.
-    if (!overlay && !consumed && in.click && myTurn) {
+    if (!overlay && !consumed && !tutorialHolds && in.click && myTurn) {
         const Hit h = hitTest(sc);
         if (h.any) {
             const PickResult r = m_->pick(viewer_, sel_, h.pick);
@@ -316,13 +554,32 @@ bool TableScreen::frame(double dt) {
             coverFor_ = -1;
             app_.play(kSfxTurn);
         }
+    } else if (showMenu_) {
+        g.fillRect(0, 0, kScreenW, kScreenH, Color{0, 0, 0, 140});
+        const float w = 340, h = 300, x = (kScreenW - w) / 2, y = 190;
+        g.panel(x, y, w, h, Color{12, 34, 20, 245}, kGold);
+        g.textCentered(info ? info->name : "Menu", kScreenW / 2, y + 14, kGold, Font::Big);
+        if (g.button(in, x + 40, y + 70, w - 80, 40, "Resume") || in.escape) showMenu_ = false;
+        if (g.button(in, x + 40, y + 120, w - 80, 40, "Settings")) {
+            showMenu_ = false;
+            app_.openSettings();
+        }
+        if (g.button(in, x + 40, y + 170, w - 80, 40, "How to play")) {
+            showMenu_ = false;
+            showRules_ = true;
+        }
+        if (g.button(in, x + 40, y + 230, w - 80, 40, m_->over() ? "Leave the table" : "Leave (the game is saved)")) {
+            flush();
+            return false;
+        }
     } else if (showPause_) {
         const std::string text = asciiText(pauseText_);
         const float h = g.textWrapped(text, 0, 0, 520, kText, Font::Normal, false);
         const float ph = h + 100, py = (kScreenH - ph) / 2;
         g.panel(kScreenW / 2 - 300, py, 600, ph, Color{12, 34, 20, 245}, kGold);
         g.textWrapped(text, kScreenW / 2 - 260, py + 24, 520, kText, Font::Normal);
-        if (g.button(in, kScreenW / 2 - 80, py + ph - 52, 160, 38, "Continue") || in.enter) {
+        pauseTimer_ += dt;
+        if (g.button(in, kScreenW / 2 - 80, py + ph - 52, 160, 38, "Continue") || in.enter || summaryClosesItself()) {
             showPause_ = false;
             aiWait_ = aiDelay(app_.settings.aiSpeed);
             const int before = viewer_;
@@ -355,18 +612,11 @@ bool TableScreen::frame(double dt) {
         if (g.button(in, kScreenW / 2 + 90, 430, 160, 40, "Menu")) return false;
     } else if (showRules_) {
         if (!rulesPanel(g, in, info ? info->name : "Rules", rulesText_, rulesScroll_)) showRules_ = false;
-    } else if (confirmLeave_) {
-        g.fillRect(0, 0, kScreenW, kScreenH, Color{0, 0, 0, 140});
-        g.panel(kScreenW / 2 - 260, 260, 520, 170, Color{12, 34, 20, 245}, kGold);
-        g.textCentered("Leave this game?", kScreenW / 2, 285, kGold, Font::Big);
-        g.textCentered("It is saved: Continue on the menu picks it up again.", kScreenW / 2, 330, kText, Font::Normal);
-        if (g.button(in, kScreenW / 2 - 200, 370, 180, 40, "Leave")) return false;
-        if (g.button(in, kScreenW / 2 + 20, 370, 180, 40, "Keep playing") || in.escape) confirmLeave_ = false;
     } else if (in.escape) {
-        if (m_->over()) return false;
-        confirmLeave_ = true;
+        showMenu_ = true;
     }
     (void)none;
+    flush();
     return true;
 }
 

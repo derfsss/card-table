@@ -14,10 +14,12 @@ class App;
 
 class TableScreen {
 public:
-    TableScreen(App& app, std::unique_ptr<Match> m);
+    // tutorial: the step-by-step mode (tour, then every move explained).
+    TableScreen(App& app, std::unique_ptr<Match> m, bool tutorial = false);
     // Draws and updates one frame. Returns false when the player leaves the table.
     bool frame(double dt);
     const Match& match() const { return *m_; }
+    int autoNext = 0; // testing: press the tutorial's Next this many times
 
 private:
     struct Hit {
@@ -38,6 +40,15 @@ private:
     // The seat whose eyes the screen shows: a waiting human, else the last one.
     void chooseViewer();
     void finished();
+    void flush(); // autosave and sounds, once a frame
+    bool summaryClosesItself() const;
+    // Tutorial mode.
+    std::string unseenLog(); // log lines the viewer hasn't been shown yet (marks them shown)
+    bool hasUnseenLog() const;
+    std::string describe(const Action& a) const; // what an action does, in the log's words
+    Rect pointRect(const Scene& sc, int point) const;
+    // Draws the tutorial box; returns true while it holds up the game.
+    bool drawTutorial(const Scene& sc, bool myTurn, bool overlay);
 
     App& app_;
     std::unique_ptr<Match> m_;
@@ -47,7 +58,18 @@ private:
     int lastShownPause_ = 0; // pauseId already shown
     bool showPause_ = false;
     std::string pauseText_;
-    bool showRules_ = false, showInfo_ = false, confirmLeave_ = false;
+    bool showRules_ = false, showInfo_ = false, showMenu_ = false;
+    bool dirty_ = false, soundCard_ = false, soundTurn_ = false;
+    double pauseTimer_ = 0;
+    bool tutorial_ = false;
+    size_t tourStep_ = 0;
+    std::vector<TutorialNote> tour_;
+    size_t logShown_ = 0;
+    std::string narration_; // computer moves waiting for "Next"
+    std::string suggestion_;
+    Action suggested_;
+    bool hasSuggestion_ = false, tutorialHidden_ = false;
+    Rect tutorialBox_{0, 0, 0, 0};
     float rulesScroll_ = 0;
     double aiWait_ = 0.8;
     bool resultShown_ = false, resultSound_ = false;
