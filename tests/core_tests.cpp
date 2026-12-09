@@ -68,6 +68,8 @@ static void soakAll(int perSetup, const char* only) {
         {
             Setup t = testSetup(*g, g->defSeats, g->tutorialSeed);
             for (size_t i = 0; i < t.seats.size(); ++i) t.seats[i].level = 1;
+            CHECK(g->tutorialOptions.empty() || g->tutorialOptions.size() == g->options.size());
+            if (g->tutorialOptions.size() == g->options.size()) t.options = g->tutorialOptions;
             soakOne(*g, g->defSeats, g->tutorialSeed, 0, st, &t.options);
             auto m = createMatch(t);
             if (m && m->tutorialTour(0).front().text == m->Match::tutorialTour(0).front().text) {

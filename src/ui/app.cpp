@@ -292,6 +292,7 @@ void App::startTutorial(const GameInfo& g) {
     for (int i = 0; i < g.defSeats; ++i)
         s.seats.push_back(i == 0 ? SeatSetup{settings.playerName, false, 2} : SeatSetup{computerName(i), true, 1});
     for (const OptionDef& o : g.options) s.options.push_back(o.def);
+    if (g.tutorialOptions.size() == g.options.size()) s.options = g.tutorialOptions;
     pendingStart_ = std::make_unique<Setup>(s);
     pendingTutorial_ = true;
 }

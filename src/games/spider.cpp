@@ -16,7 +16,7 @@ using namespace solitaire;
 
 enum Opt { kOptSuits, kOptDeal, kOptScoring };
 
-constexpr std::uint64_t kTutorialSeed = 149;
+constexpr std::uint64_t kTutorialSeed = 1; // with one suit: won by the Normal computer player
 constexpr int kStockPile = 0, kFirstFoundation = 1, kFoundations = 8, kFirstColumn = 9, kColumns = 10;
 constexpr float kPitch = 100, kLeft = (kScreenW - (kColumns - 1) * kPitch - kCardW) / 2, kTop = 44, kTableauTop = 168;
 
@@ -360,6 +360,7 @@ const GameInfo& spiderInfo() {
         },
         &create,
         kTutorialSeed,
+        {2, 0, 1}, // the tutorial: one suit, so it can be won
     };
     return info;
 }
