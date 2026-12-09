@@ -1,0 +1,61 @@
+// Card Table: classic card games for Windows, Linux and AmigaOS 4.
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+
+#include <string>
+
+#include "tabletop/ui/app.hpp"
+#include "ui/app.hpp"
+#include "version.h" // generated at build time: CARDTABLE_VERSION, CARDTABLE_VERSION_DATE
+
+#ifdef CARDTABLE_AMIGAOS4
+static const char* __attribute__((used)) stackcookie = "$STACK: 262144";
+static const char* __attribute__((used)) versiontag = "$VER: CardTable " CARDTABLE_VERSION " (" CARDTABLE_VERSION_DATE ") beta";
+#endif
+
+int main(int argc, char** argv) {
+    tabletop::AppInfo info;
+    info.title = "Card Table";
+    info.id = "CardTable";
+    info.urlId = "cardtable.game";
+    tabletop::SingleCopy single(info);
+    // Test runs (--shot, --prefs) may run beside a normal copy.
+    bool testRun = false;
+    for (int i = 1; i < argc; ++i) testRun = testRun || std::string(argv[i]) == "--shot" || std::string(argv[i]) == "--prefs";
+    if (!testRun && !single.claim()) return 0;
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
+        SDL_Log("SDL_Init failed: %s", SDL_GetError());
+        return 1;
+    }
+    SDL_Window* window = nullptr;
+    SDL_Renderer* renderer = nullptr;
+    if (!tabletop::openWindow(info, argc, argv, &window, &renderer)) {
+        SDL_Quit();
+        return 1;
+    }
+    {
+        std::string prefs;
+        for (int i = 1; i + 1 < argc; ++i)
+            if (std::string(argv[i]) == "--prefs") prefs = argv[i + 1];
+        ct::App app;
+        if (!app.init(window, renderer, prefs)) SDL_Log("Some assets failed to load; continuing.");
+        // --shot FILE SECONDS, --demo GAME SEED [SPEED] (all computer), --play GAME SEED [SEATS]
+        for (int i = 1; i < argc; ++i) {
+            const std::string a = argv[i];
+            if (a == "--shot" && i + 2 < argc) {
+                app.shotPath = argv[++i];
+                app.shotAt = SDL_atof(argv[++i]);
+            } else if ((a == "--demo" || a == "--play") && i + 2 < argc) {
+                const std::string game = argv[++i];
+                const std::uint64_t seed = SDL_strtoull(argv[++i], nullptr, 10);
+                int extra = (i + 1 < argc && argv[i + 1][0] != '-') ? SDL_atoi(argv[++i]) : -1;
+                if (a == "--demo") app.debugStart(game, seed, true, extra < 0 ? 2 : extra, -1);
+                else app.debugStart(game, seed, false, 1, extra);
+            }
+        }
+        tabletop::runLoop(window, renderer, testRun ? nullptr : &single, app, argc, argv);
+    }
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+    return 0;
+}

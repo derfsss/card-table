@@ -70,7 +70,7 @@ Zone handZone(const std::vector<Card>& shown, const std::function<bool(Card)>& p
     z.id = kZoneHand;
     z.lay = Lay::Fan;
     const int n = static_cast<int>(shown.size());
-    float step = std::min(kCardW * 0.45f, n > 1 ? (maxWidth - kCardW) / (n - 1) : 0.0f);
+    float step = std::min(kCardW * 0.62f, n > 1 ? (maxWidth - kCardW) / (n - 1) : 0.0f);
     const float width = n > 0 ? kCardW + step * (n - 1) : kCardW;
     z.x = (kScreenW - width) / 2;
     z.y = 590;
