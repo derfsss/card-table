@@ -32,7 +32,8 @@ In the standard game you may draw a card even when you could play.
 
 **Empty stock:** when the stock runs out, the discard pile except its top
 card is shuffled to make a new stock. If there is still nothing to draw,
-a player may pass.
+a player may pass. A player who must pick up more cards than there are left
+takes what there is.
 
 ## End of a hand and scoring
 
@@ -82,6 +83,8 @@ hand is played.
 A house variation, chosen under **Special cards**. Everything above
 applies, except:
 
+- **Two packs:** 104 cards are shuffled together, so there are two of
+  every card.
 - **Jacks are wild**, not eights: a Jack may be played on anything, and
   its player names the suit to follow.
 - **Penalty points:** Jack 50, Four 40, Two 20; Ace, Seven, Eight, King

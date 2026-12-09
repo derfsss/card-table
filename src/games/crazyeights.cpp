@@ -262,9 +262,13 @@ public:
         stock.y = 270;
         stock.label = "Stock";
         stock.showEmpty = true;
-        if (!stock_.empty()) stock.cards.push_back(SceneCard{kNoCard, false});
-        stock.count = static_cast<int>(stock_.size());
-        stock.target = myTurn && mayDraw(viewer);
+        // Only a stock that can be drawn from is shown as a pile (an empty
+        // stock with discards to shuffle counts as one).
+        const int left = cardsLeft();
+        if (left > 0) stock.cards.push_back(SceneCard{kNoCard, false});
+        stock.count = left;
+        if (left == 0) stock.label = "Stock: empty";
+        stock.target = myTurn && left > 0 && mayDraw(viewer);
         sc.zones.push_back(stock);
 
         Zone disc;
@@ -321,7 +325,12 @@ public:
                         sc.prompt = "Play a " + suitWord.substr(0, suitWord.size() - 1) + " or a" + (derf() ? " Jack" : "n eight") + ", or draw.";
                 }
                 if (!eight) {
-                    sc.buttons.push_back({kBtnDraw, pendingDraw_ > 0 ? "Draw " + std::to_string(pendingDraw_) : "Draw", mayDraw(viewer)});
+                    std::string label = "Draw";
+                    if (pendingDraw_ > 0) {
+                        const int n = std::min(pendingDraw_, cardsLeft());
+                        label = n == 0 ? "No cards to pick up: go on" : (derf() ? "Pick up " : "Draw ") + std::to_string(n);
+                    }
+                    sc.buttons.push_back({kBtnDraw, label, mayDraw(viewer)});
                     if (mayPass(viewer)) sc.buttons.push_back({kBtnPass, "Pass"});
                 }
             } else {
@@ -441,7 +450,7 @@ protected:
                 if (step == 0) note(seatName(a.seat) + " has another go.");
                 if (r == 7) note(seatName(seatAfter(turn_, 1)) + " misses a turn.");
                 if (pendingDraw_ > 0) note(seatName(seatAfter(turn_, 1)) + " must play a " +
-                                           (r == 2 ? "Two or the Four of " + std::string(suitName(suitOf(c) & 3)) : "Four") + ", or pick up " +
+                                           (r == 2 ? "Two or a Four of " + std::string(suitName(suitOf(c) & 3)) : "Four") + ", or pick up " +
                                            std::to_string(pendingDraw_) + ".");
             } else if (specials()) {
                 if (r == kQueen) step = 2;
@@ -459,7 +468,12 @@ protected:
             if (pendingDraw_ > 0) {
                 int got = 0;
                 for (; got < pendingDraw_ && refill(); ++got) take(a.seat);
-                note(seatName(a.seat) + " draws " + std::to_string(got) + (got == 1 ? " card." : " cards."));
+                if (got < pendingDraw_)
+                    note(seatName(a.seat) + " should pick up " + std::to_string(pendingDraw_) + " but there " +
+                         (got == 0 ? std::string("are no cards") : got == 1 ? std::string("is only 1 card") : "are only " + std::to_string(got) + " cards") +
+                         " left to take: the rest are in players' hands.");
+                else
+                    note(seatName(a.seat) + " draws " + std::to_string(got) + (got == 1 ? " card." : " cards."));
                 pendingDraw_ = 0;
                 turn_ = seatAfter(turn_, 1);
                 return;
@@ -584,7 +598,13 @@ private:
         return v;
     }
 
-    bool canDrawNow() const { return !stock_.empty() || (reshuffle() && discard_.size() > 1); }
+    bool canDrawNow() const { return cardsLeft() > 0; }
+    // Cards that can still be drawn: the stock, or the discards under the top
+    // card when they may be shuffled into a new one.
+    int cardsLeft() const {
+        if (!stock_.empty()) return static_cast<int>(stock_.size());
+        return reshuffle() ? static_cast<int>(discard_.size()) - 1 : 0;
+    }
 
     bool mayDraw(int seat) const {
         if (pendingDraw_ > 0) return true; // takes what there is
@@ -631,7 +651,7 @@ private:
         const int n = seats();
         ++handNo_;
         dealer_ = (n - 1 + handNo_ - 1) % n; // seat 0 starts the first hand
-        std::vector<Card> deck = makeDeck();
+        std::vector<Card> deck = makeDeck(derf() ? 2 : 1); // Derf's Choice: two packs
         rng_.shuffle(deck);
         const size_t each = n == 2 ? 7 : 5;
         hands_.assign(static_cast<size_t>(n), {});

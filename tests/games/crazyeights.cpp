@@ -162,6 +162,34 @@ void derfTests(const GameInfo& g) {
     CHECK(m->pauseText().find("B:  155 penalty") != std::string::npos);
     CHECK(m->pauseText().find("C:  9 penalty") != std::string::npos);
 
+    // Two packs: four players get 5 each and one card is turned up, so the
+    // stock holds 104 - 20 - 1 = 83.
+    {
+        auto d = createMatch(s);
+        int stockCount = -1;
+        for (const Zone& z : d->scene(0, {}).zones)
+            if (z.id == 1) stockCount = z.count;
+        CHECK(stockCount == 83);
+    }
+
+    // Nothing left to draw: no pile is shown and it can't be clicked, but a
+    // player facing a pick-up can still go on (taking nothing).
+    {
+        Position e;
+        e.hands = {{C(2, kHearts), C(9, kClubs)}, {C(kKing, kClubs), C(9, kDiamonds)}, {C(3, kSpades)}, {C(3, kHearts)}};
+        e.pile = {C(5, kHearts)};
+        Setup ns = s;
+        ns.options[kOptEmpty] = 1; // no new stock from the discards
+        auto em = shedding::crazyEightsAt(ns, e);
+        CHECK(em->apply({kPlay, 0, {C(2, kHearts)}}));
+        const Scene es = em->scene(1, {});
+        for (const Zone& z : es.zones)
+            if (z.id == 1) CHECK(z.cards.empty() && !z.target && z.count == 0);
+        CHECK(em->apply({kDraw, 1, {}}));
+        CHECK(em->log().back().text.find("there are no cards left to take") != std::string::npos);
+        CHECK(em->waitingOn() == std::vector<int>{2});
+    }
+
     // Two players: an Ace gives another go.
     Setup s2 = testSetup(g, 2, 1);
     s2.options[kOptSpecial] = 2;
