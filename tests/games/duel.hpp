@@ -5,6 +5,7 @@
 #pragma once
 #include <cstdio>
 #include <cstdlib>
+#include <string>
 #include <vector>
 
 #include "cards/match.hpp"
@@ -12,8 +13,10 @@
 
 namespace ct {
 
-inline int duelGames() {
+inline int duelGames(const char* id) {
     const char* e = std::getenv("CT_DUEL");
+    const char* only = std::getenv("CT_DUEL_GAME"); // e.g. CT_DUEL_GAME=spades
+    if (only && std::string(only) != id) return 0;
     return e ? std::atoi(e) : 0;
 }
 

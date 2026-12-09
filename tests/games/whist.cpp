@@ -167,7 +167,7 @@ void whistTests() {
         CHECK(!m->tutorialHelp(leader).empty());
     }
 
-    if (const int n = duelGames()) {
+    if (const int n = duelGames("whist")) {
         for (const auto& lv : std::vector<std::vector<int>>{{1, 2, 1, 2}, {1, 3, 1, 3}, {2, 3, 2, 3}}) {
             const auto w = duel(g, lv, n);
             printDuel("whist", lv, w);
