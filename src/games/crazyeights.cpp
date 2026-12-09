@@ -281,9 +281,9 @@ public:
                 } else if (justDrew_ && drawRule() == kDrawThenPlay) {
                     sc.prompt = "You may play the card you drew, or pass.";
                 } else {
-                    sc.prompt = "Your turn: match the " + suitWord + " or the " + shedding::rankWord(rankOf(discard_.back())) +
-                                ", play an eight, or draw.";
-                    if (rankOf(discard_.back()) == kEight) sc.prompt = "Your turn: play a " + suitWord.substr(0, suitWord.size() - 1) + " or an eight, or draw.";
+                    sc.prompt = "Match the " + suitWord + " or the " + shedding::rankWord(rankOf(discard_.back())) +
+                                ", or play an eight.";
+                    if (rankOf(discard_.back()) == kEight) sc.prompt = "Play a " + suitWord.substr(0, suitWord.size() - 1) + " or an eight, or draw.";
                 }
                 if (!eight) {
                     sc.buttons.push_back({kBtnDraw, pendingDraw_ > 0 ? "Draw " + std::to_string(pendingDraw_) : "Draw", mayDraw(viewer)});
