@@ -99,10 +99,11 @@ bool TableScreen::drawTutorial(const Scene& sc, bool myTurn, bool overlay) {
     const tabletop::Input& bin = overlay ? none : in;
     if (tutorialHidden_) {
         tutorialBox_ = {0, 0, 0, 0};
-        if (g.button(bin, kScreenW - 480, 4, 130, 24, "Show tutorial", true, true, Font::Small)) {
+        if (g.button(bin, stripLeft_, 4, 130, 24, "Show tutorial", true, true, Font::Small)) {
             tutorialHidden_ = false;
             logShown_ = m_->log().size(); // carry on from here
         }
+        stripLeft_ += 140;
         return false;
     }
     // What the box says now, and whether the game waits for it.
@@ -432,10 +433,40 @@ void TableScreen::drawLog() {
     }
 }
 
-void TableScreen::drawTopStrip(const Scene& sc) {
+// The header: the top strip with the game's name on the left. Returns the
+// x where the next thing in the strip may start.
+float TableScreen::drawTopStrip() {
     auto& g = app_.gfx;
-    g.fillRect(0, 0, kScreenW, 32, Color{0, 0, 0, 120});
-    g.textCentered(asciiText(sc.prompt), kScreenW / 2, 6, kText, Font::Normal);
+    g.fillRect(0, 0, kScreenW, 32, Color{0, 0, 0, 150});
+    g.fillRect(0, 32, kScreenW, 1, Color{236, 196, 90, 110});
+    const GameInfo* info = findGame(m_->setup().game);
+    const std::string name = info ? info->name : m_->setup().game;
+    float x = 10;
+    g.text(name, x, 6, kGold, Font::Normal);
+    x += g.textWidth(name, Font::Normal);
+    if (tutorial_) {
+        g.text("  Tutorial", x, 8, kDimText, Font::Small);
+        x += g.textWidth("  Tutorial", Font::Small);
+    }
+    return x + 16;
+}
+
+// The prompt: centred on the screen when it fits between the header's left
+// and right parts, else centred in the gap, smaller, cut short if it must be.
+void TableScreen::drawPrompt(const std::string& prompt, float left, float right) {
+    auto& g = app_.gfx;
+    std::string t = asciiText(prompt);
+    const float room = right - left - 16;
+    Font f = Font::Normal;
+    if (g.textWidth(t, f) > room) f = Font::Small;
+    if (g.textWidth(t, f) > room) {
+        while (!t.empty() && g.textWidth(t + "...", f) > room) t.pop_back();
+        t += "...";
+    }
+    const float w = g.textWidth(t, f);
+    float cx = kScreenW / 2.0f;
+    if (cx - w / 2 < left + 8 || cx + w / 2 > right - 8) cx = (left + right) / 2;
+    g.textCentered(t, cx, f == Font::Normal ? 6 : 8, kText, f);
 }
 
 TableScreen::Hit TableScreen::hitTest(const Scene& sc) const {
@@ -488,7 +519,7 @@ bool TableScreen::frame(double dt) {
     drawScene(sc);
     drawSidebar(sc);
     drawLog();
-    drawTopStrip(sc);
+    stripLeft_ = drawTopStrip();
 
     const bool overlay =
         showPause_ || coverFor_ >= 0 || showRules_ || showMenu_ || (m_->over() && !resultShown_);
@@ -519,7 +550,7 @@ bool TableScreen::frame(double dt) {
     // The game's own buttons: a row above the hand, or (solo) the top strip's left.
     float rowW = 0;
     for (const Button& b : sc.buttons) rowW += g.textWidth(asciiText(b.label), Font::Normal) + 40 + 10;
-    float x = solo ? 8 : (kScreenW - rowW) / 2;
+    float x = solo ? stripLeft_ : (kScreenW - rowW) / 2;
     const float y = solo ? 4 : kButtonsY, bh = solo ? 24 : 34;
     for (const Button& b : sc.buttons) {
         const std::string label = asciiText(b.label);
@@ -533,6 +564,8 @@ bool TableScreen::frame(double dt) {
         }
         x += w + 10;
     }
+    if (solo) stripLeft_ = x + 6;
+    stripRight_ = bx;
 
     if (tutorial_ && !m_->over()) {
         const size_t before = m_->history().size();
@@ -540,6 +573,8 @@ bool TableScreen::frame(double dt) {
         consumed = consumed || m_->history().size() != before ||
                    (tutorialBox_.w > 0 && tutorialBox_.contains(in.mx, in.my));
     }
+
+    drawPrompt(sc.prompt, stripLeft_, stripRight_);
 
     // Clicks on the table.
     if (!overlay && !consumed && !tutorialHolds && in.click && myTurn) {
