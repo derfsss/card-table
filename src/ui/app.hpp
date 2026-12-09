@@ -92,8 +92,10 @@ private:
     bool makeFolders(const std::string& root);
     void drawLauncher();
     GamePrefs& prefsFor(const GameInfo& g);
-    void drawSeats(const GameInfo& g, GamePrefs& p, float x, float y);
-    void drawOptions(const GameInfo& g, GamePrefs& p, float x, float y);
+    // The player rows; returns the y below the last one.
+    float drawSeats(const GameInfo& g, GamePrefs& p, float x, float y);
+    // The rule options, in a scrolling box (x, y, w, h).
+    void drawOptions(const GameInfo& g, GamePrefs& p, float x, float y, float w, float h);
     void toggleFullscreen();
     void drawSettings();
     void applySettings(const Settings& before);
@@ -106,6 +108,7 @@ private:
     int editingName_ = -1;
     bool showRules_ = false;
     float rulesScroll_ = 0;
+    float optionsScroll_ = 0;
     bool pendingLauncher_ = false;
     std::string message_;
     std::unique_ptr<Setup> pendingStart_;

@@ -515,7 +515,8 @@ void App::handleEvent(const SDL_Event& e) {
 
 // ---- Launcher -------------------------------------------------------------------
 
-void App::drawSeats(const GameInfo& g, GamePrefs& p, float x, float y) {
+float App::drawSeats(const GameInfo& g, GamePrefs& p, float x0, float y) {
+    const float x = x0;
     gfx.text("Players", x, y, kGold, Font::Normal);
     const int n = static_cast<int>(p.seats.size());
     if (g.minSeats != g.maxSeats) {
@@ -527,9 +528,12 @@ void App::drawSeats(const GameInfo& g, GamePrefs& p, float x, float y) {
         }
     }
     y += 34;
+    // More than three players: two columns, filled top to bottom.
+    const int cols = n > 3 ? 2 : 1, rows = (n + cols - 1) / cols;
     for (int i = 0; i < static_cast<int>(p.seats.size()); ++i) {
         SeatSetup& s = p.seats[static_cast<size_t>(i)];
-        const float ry = y + i * 34;
+        const float ry = y + static_cast<float>(i % rows) * 34;
+        const float x = x0 + static_cast<float>(i / rows) * 470;
         // Name: click to edit, type, Enter to finish.
         const bool editing = editingName_ == i;
         gfx.panel(x, ry, 200, 28, editing ? Color{40, 60, 40} : Color{0, 0, 0, 90}, editing ? kGold : kPanelEdge);
@@ -560,34 +564,68 @@ void App::drawSeats(const GameInfo& g, GamePrefs& p, float x, float y) {
             saveSettings();
         }
     }
+    return y + static_cast<float>(rows) * 34;
 }
 
-void App::drawOptions(const GameInfo& g, GamePrefs& p, float x, float y) {
+void App::drawOptions(const GameInfo& g, GamePrefs& p, float x, float y, float w, float h) {
     gfx.text("Rules", x, y, kGold, Font::Normal);
     bool standard = true;
     for (size_t i = 0; i < g.options.size(); ++i) standard = standard && p.options[i] == g.options[i].def;
-    if (gfx.button(in, x + 90, y - 4, 210, 28, standard ? "Standard rules" : "Reset to standard rules", !standard,
+    if (gfx.button(in, x + 90, y - 4, 230, 28, standard ? "Standard rules" : "Reset to standard rules", !standard,
                    false, Font::Small)) {
         for (size_t i = 0; i < g.options.size(); ++i) p.options[i] = g.options[i].def;
         saveSettings();
     }
-    y += 36;
-    if (g.options.empty()) gfx.text("This game has no rule options.", x, y, kDimText, Font::Small);
+    // The box: each rule's name and help on the left (wrapped, in full), its
+    // setting on the right. It scrolls with the mouse wheel when the rules
+    // don't all fit.
+    const float bx = x, by = y + 32, bw = w, bh = h - 32;
+    gfx.panel(bx, by, bw, bh, Color{0, 0, 0, 70}, kPanelEdge);
+    if (g.options.empty()) {
+        gfx.text("This game has no rule options.", bx + 14, by + 12, kDimText, Font::Small);
+        return;
+    }
+    const float btnW = 330, textW = bw - btnW - 60, pad = 10;
+    auto rowHeight = [&](const OptionDef& o) {
+        return std::max(34.0f, 20 + gfx.textWrapped(asciiText(o.help), 0, 0, textW, kDimText, Font::Small, false)) + 12;
+    };
+    float total = pad;
+    for (const OptionDef& o : g.options) total += rowHeight(o);
+    const float maxScroll = std::max(0.0f, total + pad - bh);
+    const bool over = in.in(bx, by, bw, bh);
+    if (over) optionsScroll_ -= in.wheel * 40;
+    optionsScroll_ = std::clamp(optionsScroll_, 0.0f, maxScroll);
+
+    // Clicks only count inside the box (rows scrolled out of it are hidden).
+    tabletop::Input boxIn = in;
+    if (!over) boxIn.click = false;
+    SDL_Rect clip{static_cast<int>(bx + 1), static_cast<int>(by + 1), static_cast<int>(bw - 2), static_cast<int>(bh - 2)};
+    SDL_SetRenderClipRect(gfx.sdl(), &clip);
+    float ry = by + pad - optionsScroll_;
     for (size_t i = 0; i < g.options.size(); ++i) {
         const OptionDef& o = g.options[i];
-        const float ry = y + static_cast<float>(i) * 44;
-        gfx.text(asciiText(o.label), x, ry, kText, Font::Small);
-        // The help line, cut to fit beside the button.
-        std::string help = asciiText(o.help);
-        while (!help.empty() && gfx.textWidth(help, Font::Small) > 290) help.pop_back();
-        if (help.size() < asciiText(o.help).size()) help += "...";
-        gfx.text(help, x, ry + 18, kDimText, Font::Small);
-        const std::string choice = asciiText(o.choices[static_cast<size_t>(p.options[i])]);
-        const bool changed = p.options[i] != o.def;
-        if (gfx.button(in, x + 300, ry + 2, 186, 30, choice, true, changed, Font::Small)) {
-            p.options[i] = (p.options[i] + 1) % static_cast<int>(o.choices.size());
-            saveSettings();
+        const float rh = rowHeight(o);
+        if (ry + rh > by && ry < by + bh) {
+            if (i > 0) gfx.fillRect(bx + 10, ry - 6, bw - 20, 1, Color{255, 255, 255, 30});
+            gfx.text(asciiText(o.label), bx + 14, ry, kText, Font::Small);
+            gfx.textWrapped(asciiText(o.help), bx + 14, ry + 20, textW, kDimText, Font::Small);
+            const std::string choice = asciiText(o.choices[static_cast<size_t>(p.options[i])]);
+            const bool changed = p.options[i] != o.def;
+            if (gfx.button(boxIn, bx + bw - btnW - 24, ry + 2, btnW, 30, choice, true, changed, Font::Small)) {
+                p.options[i] = (p.options[i] + 1) % static_cast<int>(o.choices.size());
+                saveSettings();
+            }
         }
+        ry += rh;
+    }
+    SDL_SetRenderClipRect(gfx.sdl(), nullptr);
+    if (maxScroll > 0) {
+        // Scroll bar.
+        const float th = std::max(30.0f, bh * bh / (total + pad));
+        const float ty = by + (bh - th) * (optionsScroll_ / maxScroll);
+        gfx.fillRect(bx + bw - 12, by + 4, 6, bh - 8, Color{255, 255, 255, 25});
+        gfx.fillRect(bx + bw - 12, ty + 4, 6, th - 8, Color{200, 220, 170, 160});
+        gfx.text("Scroll for more rules", x + 340, y, kDimText, Font::Small);
     }
 }
 
@@ -614,6 +652,7 @@ void App::drawLauncher() {
         if (gfx.button(in, 30, y, 230, 28, label, true, g == sel, Font::Small)) {
             settings.lastGame = g->id;
             editingName_ = -1;
+            optionsScroll_ = 0;
             saveSettings();
             sel = g;
         }
@@ -621,7 +660,7 @@ void App::drawLauncher() {
     }
 
     // The chosen game.
-    const float px = 290, py = 96, pw = 970, ph = 560;
+    const float px = 290, py = 14, pw = 970, ph = 642; // top in line with the title and icon
     gfx.panel(px, py, pw, ph, kPanel, kPanelEdge);
     gfx.text(sel->name, px + 24, py + 16, kGold, Font::Big);
     gfx.text(asciiText(sel->blurb), px + 24, py + 56, kText, Font::Normal);
@@ -629,8 +668,8 @@ void App::drawLauncher() {
         gfx.text("Coming soon.", px + 24, py + 100, kDimText, Font::Normal);
     } else {
         GamePrefs& p = prefsFor(*sel);
-        drawSeats(*sel, p, px + 24, py + 100);
-        drawOptions(*sel, p, px + 470, py + 100);
+        const float below = drawSeats(*sel, p, px + 24, py + 100);
+        drawOptions(*sel, p, px + 24, below + 12, pw - 48, py + ph - 72 - (below + 12));
         if (gfx.button(in, px + 24, py + ph - 56, 180, 40, "How to play")) {
             showRules_ = true;
             rulesScroll_ = 0;
