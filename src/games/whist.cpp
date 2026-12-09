@@ -29,7 +29,7 @@ public:
     // Tests: a deal set by hand.
     Whist(const Setup& s, const tricks::Rig& r) : TrickMatch(s) {
         dealer_ = (r.dealer + 3) % 4; // startHand moves the deal on
-        if (r.scores.size() >= 2) scores_ = {r.scores[0], r.scores[1]};
+        if (r.scores.size() >= 2) scores_[0] = r.scores[0], scores_[1] = r.scores[1];
         startHand();
         hands_ = r.hands;
         trumpCard_ = r.turnUp;
@@ -82,9 +82,59 @@ public:
         if (level >= 3 && legal.size() > 1) {
             std::vector<Action> cands;
             for (Card c : legal) cands.push_back({kPlay, seat, {c}});
-            return searchBest(seat, cands, std::max(6, 72 / static_cast<int>(legal.size())), rng);
+            return searchBest(seat, cands, std::max(10, 160 / static_cast<int>(legal.size())), rng);
         }
         return {kPlay, seat, {heuristicPlay(seat, level, rng)}};
+    }
+
+    // ---- Tutorial -----------------------------------------------------------
+
+    std::vector<TutorialNote> tutorialTour(int viewer) const override {
+        const int v = std::max(0, viewer), partner = (v + 2) % 4;
+        std::vector<TutorialNote> t;
+        t.push_back({"Welcome to Whist. You play in a partnership with " + seatName(partner) +
+                         ", who sits opposite you, against " + tricks::pairName(*this, (v + 1) % 4, (v + 3) % 4) +
+                         ". All 52 cards are dealt, 13 each, and there are 13 tricks. The side that wins more than six "
+                         "of them scores one point for each trick over six. The first side to " +
+                         std::to_string(target()) + " points wins.",
+                     kPointNothing});
+        t.push_back({"These are your cards, sorted by suit. Only you can see them.", kZoneHand});
+        t.push_back({"This is your partner, " + seatName(partner) +
+                         ". Every trick either of you wins counts for your side, so help each other.",
+                     kZoneOpponent + partner});
+        t.push_back({"These are your opponents, one on each side of you. Partners never sit next to each other.",
+                     kZoneOpponent + (v + 1) % 4});
+        if (trumpShown_)
+            t.push_back({"The dealer's last card is turned up for everyone to see. Its suit, " + suitWord(trump_) +
+                             ", is trumps for this hand: any trump beats any card of another suit. The dealer "
+                             "takes the card back when it is their turn to play.",
+                         kZoneTrumpCard});
+        else
+            t.push_back({trump_ >= 0 ? "This hand " + suitWord(trump_) +
+                                           " are trumps: any trump beats any card of another suit."
+                                     : std::string("This hand has no trumps: only the suit led can win a trick."),
+                         kPointSidebar});
+        t.push_back({"A trick: the leader plays any card, then each player in turn (clockwise) plays one. You must "
+                     "play the suit that was led if you can. If you can't, play any card: a trump wins the trick "
+                     "unless someone plays a higher trump. Otherwise the highest card of the suit led wins. The "
+                     "winner leads the next trick.",
+                     kPointNothing});
+        t.push_back({"The name plates show each player's side and how many tricks that side has won this hand.",
+                     kPointTags});
+        t.push_back({"The scores, the trump suit and the dealer are here.", kPointSidebar});
+        t.push_back({"Every card played and every trick won is written here, newest at the bottom.", kPointLog});
+        t.push_back({"This line always says what to do now. Rules shows the full rules at any time. To play a card, "
+                     "click it.",
+                     kPointPrompt});
+        return t;
+    }
+
+    std::string tutorialHelp(int seat) const override {
+        if (phase_ == kOver) return resultText();
+        const int side = seat % 2;
+        std::string t = "Your side has " + std::to_string(tricks_[side]) + " tricks this hand and needs 7 to score. ";
+        if (seat != turn_) return t + "Waiting for " + seatName(turn_) + " to play.";
+        return t + playHelp(seat, legalPlays(seat), rules(), (seat + 2) % 4, +1);
     }
 
     // ---- Screen -------------------------------------------------------------
@@ -159,6 +209,7 @@ protected:
     void doApply(const Action& a) override {
         const Card c = a.args[0];
         removeCards(hands_[static_cast<size_t>(a.seat)], {c});
+        noteFollow(a.seat, c, rules());
         trick_.push_back({a.seat, c});
         if (a.seat == dealer_) trumpShown_ = false;
         if (trick_.size() < 4) {
@@ -179,13 +230,13 @@ protected:
     void hideFrom(int seat, tabletop::Rng& rng) override {
         // Other hands are unknown, except the turned-up trump card while
         // the dealer still holds it.
-        std::vector<Card*> slots;
+        std::vector<std::vector<Card*>> slots(4);
         for (int s = 0; s < 4; ++s) {
             if (s == seat) continue;
             for (Card& c : hands_[static_cast<size_t>(s)])
-                if (!(s == dealer_ && c == trumpCard_)) slots.push_back(&c);
+                if (!(s == dealer_ && c == trumpCard_)) slots[static_cast<size_t>(s)].push_back(&c);
         }
-        shuffleSlots(slots, rng);
+        shuffleHidden(slots, rules(), rng);
     }
 
     Action normalAction(int seat, tabletop::Rng& rng) const override { return {kPlay, seat, {heuristicPlay(seat, 2, rng)}}; }
@@ -223,6 +274,7 @@ private:
         lastTrick_.clear();
         lastWinner_ = -1;
         played_ = 0;
+        voids_.assign(4, 0);
         tricks_[0] = tricks_[1] = 0;
         turn_ = (dealer_ + 1) % 4;
         const int mode = setup_.opt(kOptTrumps);

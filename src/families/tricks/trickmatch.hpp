@@ -48,6 +48,22 @@ protected:
     // knows are out of play, e.g. its own discard.)
     Mask unseenBy(int seat, Mask deck, Mask known = 0) const;
 
+    // Tutorial help for a card play: what was led, what must be followed,
+    // who is winning (and whether it is the partner), what trumps can do,
+    // and a rule of thumb. `want`: +1 the seat wants tricks, -1 it doesn't.
+    std::string playHelp(int seat, const std::vector<Card>& legal, const TrickRules& r, int partner, int want) const;
+    // "hearts"
+    static std::string suitWord(int suit);
+
+    // Known voids: bit s of voids_[seat] is set once the seat failed to
+    // follow (effective) suit s. Games call noteFollow() for each card played.
+    std::vector<int> voids_;
+    void noteFollow(int seat, Card c, const TrickRules& r);
+    // hideFrom's shuffle: slots[s] are the cards of seat s hidden from the
+    // viewer. Shuffles them among all the slots, keeping (when it can) each
+    // seat's known voids: a hidden card goes only where it could be.
+    void shuffleHidden(std::vector<std::vector<Card*>>& slots, const TrickRules& r, tabletop::Rng& rng) const;
+
     // A list for log lines: "the Ace of Spades, the 2 of Hearts and ..."
     static std::string listCards(const std::vector<Card>& cs);
 };
