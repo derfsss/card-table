@@ -53,6 +53,13 @@ protected:
     int stockSize() const;
     std::string key() const;
 
+    void doApply(const Action& a) override;
+    // Rises with every card to a foundation, turned up, or played from the
+    // stock or waste (the reserve's face-down cards count too, unlike the
+    // engine's own measure).
+    int advance() const;
+    int bestAdvance_ = -1000, stale_ = 0; // actions since advance() last rose
+
 private:
     std::vector<Action> candidates() const;
     bool search(int now, int budget, Action& out) const;

@@ -65,6 +65,24 @@ int Patience::value() const {
     return v;
 }
 
+int Patience::advance() const {
+    int n = 2 * onFoundations() - hiddenCards();
+    for (const Pile& p : piles_)
+        if (p.kind == Kind::Stock || p.kind == Kind::Waste) n -= p.size();
+    return n;
+}
+
+void Patience::doApply(const Action& a) {
+    Solitaire::doApply(a);
+    const int n = advance();
+    if (n > bestAdvance_) {
+        bestAdvance_ = n;
+        stale_ = 0;
+    } else {
+        ++stale_;
+    }
+}
+
 std::string Patience::key() const {
     std::string k;
     for (const Pile& p : piles_) {
@@ -96,7 +114,7 @@ Action Patience::aiAction(int seat, int level, tabletop::Rng& rng) const {
 
 Action Patience::choose(int level, tabletop::Rng* rng) const {
     const Action giveUp{kGiveUp, 0, {}};
-    if (idle_ > 400) return giveUp;
+    if (stale_ > 400) return giveUp;
     const auto moves = candidates();
     if (level >= 2)
         for (const Action& a : moves)
@@ -121,7 +139,7 @@ Action Patience::choose(int level, tabletop::Rng* rng) const {
             if (better[i].first > better[best].first) best = i;
         return better[best].second;
     }
-    if (stockLegal() && idle_ <= stockPatience()) return {kStock, 0, {}};
+    if (stockLegal() && stale_ <= stockPatience()) return {kStock, 0, {}};
     return giveUp;
 }
 
