@@ -251,7 +251,7 @@ public:
         const int c = canastas(side);
         t += c >= neededCanastas() ? "Your side has a canasta, so you may go out by using all your cards. "
                                    : "You can't go out yet (no canasta), so you must keep a card after your discard. ";
-        t += "Then discard: a black three is safe (it blocks the next player); avoid giving away a card the next "
+        t += "Then discard (select one card and press Discard, or click the pile): a black three is safe (it blocks the next player); avoid giving away a card the next "
              "player can add to their melds.";
         if (hand.size() <= 2) t += " You have few cards left.";
         return t;
@@ -329,7 +329,7 @@ public:
             sc.prompt = stock_.empty() ? "The stock is empty: take the pile, or click the stock to end the hand."
                                        : "Draw from the stock, or select cards and click the pile to take it.";
         } else {
-            sc.prompt = "Meld (select cards, press Meld or click your meld), then discard.";
+            sc.prompt = "Meld (select cards, press Meld or click your meld), then discard (or drop one card on the pile).";
             bool meldOk = false;
             if (!chosen.empty()) meldOk = isLegal({kMeld, me, encodeGroups(autoGroups(me, chosen, 0))});
             sc.buttons.push_back({kBtnMeld, "Meld", meldOk});
@@ -379,12 +379,6 @@ public:
             return r;
         }
         if (p.zone == kZoneHand && p.kind == Pick::CardPick && p.index >= 0 && p.index < static_cast<int>(shown.size())) {
-            // Clicking the only selected card again discards it.
-            const Card c = shown[static_cast<size_t>(p.index)];
-            if (phase_ == kPlayPhase && chosen.size() == 1 && isSelected(sel, kZoneHand, p.index)) {
-                act({kDiscard, viewer, {c}});
-                if (r.act) return r;
-            }
             toggle(sel, p, shown.size());
             return r;
         }
@@ -1193,7 +1187,9 @@ private:
             const int pileSize = static_cast<int>(pile_.size());
             // Beginners take only small piles they can meld from plainly.
             // Beginners often don't see the chance (and never for a small pile).
-            const bool sees = level >= 2 || (pileSize >= 4 && rng.below(2) == 0);
+            bool sees = level >= 2 || (pileSize >= 4 && rng.below(2) == 0);
+            // Drawing two from the stock is worth more than a tiny pile.
+            if (level >= 2 && drawCount() == 2 && pileSize < 3) sees = false;
             if (sees || stock_.empty()) {
                 // The option that spends the fewest wild cards.
                 const std::vector<Group>* best = nullptr;

@@ -221,9 +221,9 @@ void canastaTests() {
         }
     rt::duel(g, {3, 1, 3, 1}, 2, 60);
     rt::duel(g, {3, 2, 3, 2}, 2, 60);
-    rt::duel(g, {3, 1}, 2, 150);
-    rt::duel(g, {2, 1}, 2, 150);
-    rt::duel(g, {3, 2}, 2, 150);
+    rt::duel(g, {3, 1}, 2, 300);
+    rt::duel(g, {2, 1}, 2, 300);
+    rt::duel(g, {3, 2}, 2, 300);
 }
 
 } // namespace

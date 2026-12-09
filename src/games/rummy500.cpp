@@ -355,7 +355,7 @@ public:
         if (mustUse_ != kNoCard)
             t += "Remember: the " + cardName(mustUse_) + " is already on the table. ";
         t += "Melding scores the cards' points for you and gets them out of your hand. Then discard one card: select it "
-             "and press Discard. Don't throw a card the next player can use on the table.";
+             "and press Discard (or click the pile). Don't throw a card the next player can use on the table.";
         if (takenTop_ != kNoCard && hand.size() > 1)
             t += " You may not throw back the " + cardName(takenTop_) + " you just took.";
         if (setup_.opt(kOptGoOut) == 1) t += " To go out you must keep one card to discard last.";
@@ -467,7 +467,7 @@ public:
             sc.prompt = stock_.empty() ? "The stock is empty: take from the pile, or click the stock to end the hand."
                                        : "Draw: click the stock or a discard (select hand cards first to use a deep one).";
         } else {
-            sc.prompt = "Meld (select cards, press Meld), lay off (select, click a meld), then discard.";
+            sc.prompt = "Meld (select, press Meld), lay off (select, click a meld), then discard (or click the pile).";
             const bool meldOk = !chosen.empty() && meldFromSelection(viewer, chosen).has_value();
             sc.buttons.push_back({kBtnMeld, "Meld", meldOk});
             sc.buttons.push_back({kBtnDiscard, "Discard", chosen.size() == 1 && isLegal({kDiscard, viewer, {chosen[0]}})});
@@ -509,12 +509,6 @@ public:
             return r;
         }
         if (p.zone == kZoneHand && p.kind == Pick::CardPick && p.index >= 0 && p.index < static_cast<int>(shown.size())) {
-            // Clicking the only selected card again discards it.
-            const Card c = shown[static_cast<size_t>(p.index)];
-            if (phase_ == kPlayPhase && chosen.size() == 1 && isSelected(sel, kZoneHand, p.index)) {
-                act({kDiscard, viewer, {c}});
-                if (r.act) return r;
-            }
             toggle(sel, p, shown.size());
             return r;
         }
