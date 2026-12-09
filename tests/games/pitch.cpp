@@ -126,6 +126,32 @@ void pitchTests() {
         CHECK(m->isLegal({kPlay, 1, {C(kDiamonds, 4)}}));
     }
 
+    // Trumping a plain lead while holding that suit proves no void: the
+    // others' guesses may still put a diamond in seat 1's hand.
+    {
+        classic::Rig r;
+        r.dealer = 3;
+        r.hands = {{C(kSpades, kAce), C(kDiamonds, 2), C(kHearts, 4)},
+                   {C(kSpades, 3), C(kSpades, 6), C(kDiamonds, kKing)},
+                   {C(kSpades, 4), C(kClubs, 7), C(kClubs, 8)},
+                   {C(kSpades, 5), C(kClubs, 9), C(kClubs, 10)}};
+        auto m = classic::rigPitch(testSetup(g, 4, 3), r);
+        CHECK(m->apply({kBid, 0, {2}}));
+        for (int s = 1; s < 4; ++s) CHECK(m->apply({kBid, s, {0}}));
+        for (int s = 0; s < 4; ++s) CHECK(m->apply(m->legalActions(s)[0])); // spades: seat 0 wins
+        CHECK(m->apply({kPlay, 0, {C(kDiamonds, 2)}}));
+        CHECK(m->apply({kPlay, 1, {C(kSpades, 6)}})); // trumps, still holding the King of Diamonds
+        tabletop::Rng rng(3);
+        int diamonds = 0;
+        for (int k = 0; k < 40; ++k)
+            for (const Zone& z : m->hiddenCopy(2, rng)->scene(1, {}).zones)
+                if (z.id == kZoneHand)
+                    for (const SceneCard& c : z.cards) diamonds += suitOf(c.card) == kDiamonds;
+        CHECK(diamonds > 0);
+        CHECK(m->tutorialHelp(2).find("you may always trump") != std::string::npos ||
+              m->tutorialHelp(2).find("You have no") != std::string::npos);
+    }
+
     // 10 points: the off-jack and the jokers are trumps, ranked Jack,
     // off-jack, jokers, 10. Seat 0 pitches the Jack of Hearts; seat 1 must
     // follow with the Jack of Diamonds (the off-jack) or a joker. Seat 0

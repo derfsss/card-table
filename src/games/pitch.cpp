@@ -196,12 +196,20 @@ public:
                 std::to_string(highBid_) + " points to make the bid. ";
         else
             t = "Stop " + seatName(highBidder_) + " making " + bidName(highBid_) + ", and win points of your own. ";
-        if (!trick_.empty() && suitOf(trick_[0].second) != trump_ &&
-            tricks::hasSuit(hands_[static_cast<size_t>(seat)], rules().suit(trick_[0].second), rules()))
-            t += "You may follow suit or play a trump. ";
         t += "Win tricks with the Jack" + std::string(variant() == kTen ? ", the off-jack, the jokers, the 3" : "") +
              std::string(variant() == kNine ? ", the 5" : "") + " and tens in them. ";
-        return t + playHelp(seat, legalPlays(seat), rules(), partners() ? (seat + 2) % 4 : -1, +1);
+        const auto r = rules();
+        const int led = trick_.empty() ? -1 : r.suit(trick_[0].second);
+        if (led >= 0 && led != trump_ && tricks::hasSuit(hands_[static_cast<size_t>(seat)], led, r)) {
+            // Pitch's own rule: following a plain suit, a trump is always allowed.
+            const Play win = trick_[static_cast<size_t>(tricks::winningIndex(trick_, r))];
+            return t + seatName(trick_[0].first) + " led the " + cardName(trick_[0].second) + ". You have " +
+                   suitWord(led) + ", so you must play one of them or a trump (" + suitWord(trump_) +
+                   "): in Pitch you may always trump. The " + cardName(win.second) + " (" + seatName(win.first) +
+                   ") is winning so far. Rule of thumb: trump a trick worth having, and throw a low card of no "
+                   "value into one you can't win.";
+        }
+        return t + playHelp(seat, legalPlays(seat), r, partners() ? (seat + 2) % 4 : -1, +1);
     }
 
     // ---- Computer players ---------------------------------------------------
@@ -345,7 +353,8 @@ protected:
         } else {
             note(seatName(a.seat) + " plays the " + cardName(c) + ".");
         }
-        noteFollow(a.seat, c, rules());
+        // A trump proves no void: in Pitch you may trump while holding the suit led.
+        if (rules().suit(c) != trump_) noteFollow(a.seat, c, rules());
         trick_.push_back({a.seat, c});
         if (static_cast<int>(trick_.size()) < n) {
             turn_ = (turn_ + 1) % n;
