@@ -101,6 +101,14 @@ and plays the tutorial deal. Check by eye with
 for me N times). On Windows run the program from PowerShell: the Bash
 tool's sandbox stops it reading its assets.
 
+## The header
+
+Every game screen has a header, the top strip (y 0..32), which belongs to
+the program, not the game: the game's name on the left (with "Tutorial" in
+tutorial mode), then a solo game's own buttons, the prompt in the middle
+(made smaller or cut short when it doesn't fit), and Menu, Rules (and for
+solo games Undo, Info) on the right. A game's scene never draws there.
+
 ## Hot-seat play
 
 When two or more people share one screen, the screen shows a "Pass to

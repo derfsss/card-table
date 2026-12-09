@@ -31,7 +31,8 @@ private:
     void drawTags(const Scene& sc);
     void drawSidebar(const Scene& sc);
     void drawLog();
-    void drawTopStrip(const Scene& sc);
+    float drawTopStrip(); // the header; returns where the strip's left part ends
+    void drawPrompt(const std::string& prompt, float left, float right);
     Hit hitTest(const Scene& sc) const;
     void runComputers(double dt);
     void applyAction(const Action& a);
@@ -70,6 +71,7 @@ private:
     Action suggested_;
     bool hasSuggestion_ = false, tutorialHidden_ = false;
     Rect tutorialBox_{0, 0, 0, 0};
+    float stripLeft_ = 0, stripRight_ = kScreenW; // free part of the header this frame
     float rulesScroll_ = 0;
     double aiWait_ = 0.8;
     bool resultShown_ = false, resultSound_ = false;
