@@ -67,6 +67,14 @@ in the in-game rules.
 | Shooting the moon | **shooter chooses**, always -26 to shooter, always +26 to the others | What happens when one player takes every penalty card |
 | Jack of Diamonds | **off**, on | The Jack of Diamonds scores -10 for whoever takes it (Omnibus Hearts) |
 
+Departures from pagat.com's standard rules:
+
+- **Tied lowest score:** pagat's standard rules don't say what happens. Card
+  Table plays more hands until one player is lowest, which pagat lists as a
+  variation.
+- **Five players:** pagat removes the 2♦ (as for three players) and also the
+  2♣, leaving 50 cards; that is what Card Table does.
+
 Defaults follow pagat.com's standard rules, with one exception: "No points
 on the first trick" is not in pagat's standard rules (pagat lists it as
 something "some play"). It is on by default because most computer versions

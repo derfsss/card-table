@@ -39,7 +39,9 @@ std::string sceneText(const Scene& sc) {
     for (const Zone& z : sc.zones) {
         o << "Z " << z.id << ' ' << int(z.lay) << ' ' << z.x << ' ' << z.y << ' ' << z.count << ' ' << z.label << ':';
         for (const SceneCard& c : z.cards)
-            o << ' ' << (c.up ? c.card : -9) << (c.up ? "" : "d") << (c.sel ? "s" : "") << (c.dim ? "m" : "")
+            // The value is printed even face down: a scene must not carry
+            // hidden values at all (face-down cards hold kNoCard).
+            o << ' ' << c.card << (c.up ? "" : "d") << (c.sel ? "s" : "") << (c.dim ? "m" : "")
               << (c.glow ? "g" : "");
         o << '\n';
     }
@@ -104,6 +106,9 @@ void soakOne(const GameInfo& info, int n, std::uint64_t seed, int k, SoakStats& 
     CHECK(m != nullptr);
     if (!m) return;
     tabletop::Rng ai(seed * 31 + 7), clicks(seed * 17 + 3), hide(seed + 99);
+    // hideFrom must really hide something: in a game with more than one seat,
+    // some seat's copy must look different from where another seat sits.
+    bool hidSomething = n == 1;
     const bool clicker = k % 2 == 1;
     int guard = 0;
     const int limit = 30000;
@@ -121,6 +126,12 @@ void soakOne(const GameInfo& info, int n, std::uint64_t seed, int k, SoakStats& 
                     ++g_fail;
                     return;
                 }
+            }
+        if (!hidSomething && guard % 5 == 0)
+            for (int v = 0; v < n && !hidSomething; ++v) {
+                auto h = m->hiddenCopy(v, hide);
+                for (int u = 0; u < n && !hidSomething; ++u)
+                    if (u != v && sceneText(h->scene(u, {})) != sceneText(m->scene(u, {}))) hidSomething = true;
             }
         const int who = waiting[static_cast<size_t>(guard % static_cast<int>(waiting.size()))];
         Action a;
@@ -155,6 +166,11 @@ void soakOne(const GameInfo& info, int n, std::uint64_t seed, int k, SoakStats& 
         }
     }
     ++st.games;
+    if (!hidSomething) {
+        std::printf("FAIL %s seed %llu: hiddenCopy never hid anything (computer players could see every card)\n",
+                    info.id.c_str(), (unsigned long long)seed);
+        ++g_fail;
+    }
     if (!m->over()) {
         ++st.unfinished;
         std::printf("FAIL %s seed %llu: not finished after %d actions\n", info.id.c_str(), (unsigned long long)seed, limit);
