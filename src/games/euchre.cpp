@@ -228,7 +228,7 @@ public:
             if (level >= 3 && legal.size() > 1) {
                 std::vector<Action> cands;
                 for (Card c : legal) cands.push_back({kPlay, seat, {c}});
-                return searchBest(seat, cands, 40, rng);
+                return searchBest(seat, cands, 100, rng);
             }
             return {kPlay, seat, {heuristicPlay(seat, level, rng)}};
         }
