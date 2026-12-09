@@ -85,6 +85,7 @@ applies, except:
 
 - **Two packs:** 104 cards are shuffled together, so there are two of
   every card.
+- **Seven cards each** are dealt, whatever the number of players.
 - **Jacks are wild**, not eights: a Jack may be played on anything, and
   its player names the suit to follow.
 - **Penalty points:** Jack 50, Four 40, Two 20; Ace, Seven, Eight, King

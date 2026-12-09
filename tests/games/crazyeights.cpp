@@ -162,14 +162,14 @@ void derfTests(const GameInfo& g) {
     CHECK(m->pauseText().find("B:  155 penalty") != std::string::npos);
     CHECK(m->pauseText().find("C:  9 penalty") != std::string::npos);
 
-    // Two packs: four players get 5 each and one card is turned up, so the
-    // stock holds 104 - 20 - 1 = 83.
+    // Two packs: four players get 7 each and one card is turned up, so the
+    // stock holds 104 - 28 - 1 = 75.
     {
         auto d = createMatch(s);
         int stockCount = -1;
         for (const Zone& z : d->scene(0, {}).zones)
             if (z.id == 1) stockCount = z.count;
-        CHECK(stockCount == 83);
+        CHECK(stockCount == 75);
     }
 
     // Nothing left to draw: no pile is shown and it can't be clicked, but a

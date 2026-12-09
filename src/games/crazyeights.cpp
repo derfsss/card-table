@@ -653,7 +653,7 @@ private:
         dealer_ = (n - 1 + handNo_ - 1) % n; // seat 0 starts the first hand
         std::vector<Card> deck = makeDeck(derf() ? 2 : 1); // Derf's Choice: two packs
         rng_.shuffle(deck);
-        const size_t each = n == 2 ? 7 : 5;
+        const size_t each = n == 2 || derf() ? 7 : 5; // Derf's Choice: always seven
         hands_.assign(static_cast<size_t>(n), {});
         for (size_t i = 0; i < each; ++i)
             for (int k = 1; k <= n; ++k) {
