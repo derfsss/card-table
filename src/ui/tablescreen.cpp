@@ -301,15 +301,29 @@ void TableScreen::runComputers(double dt) {
             narration_ = unseenLog(); // what led up to this move first
             return;
         }
+        // Computers answering at the same time (all deciding whether to call,
+        // say) answer together, and their answers are explained in one box.
+        std::vector<int> group;
         for (int s : w)
-            if (m_->setup().seats[static_cast<size_t>(s)].ai) {
+            if (m_->setup().seats[static_cast<size_t>(s)].ai) group.push_back(s);
+        if (group.empty()) return;
+        if (group.size() > 1 && !together) {
+            for (int s : group) {
+                const auto now = m_->waitingOn();
+                if (std::find(now.begin(), now.end(), s) == now.end()) continue;
                 const SeatSetup& seat = m_->setup().seats[static_cast<size_t>(s)];
                 auto h = m_->hiddenCopy(s, hideRng_);
                 applyAction(h->aiAction(s, seat.level, aiRng_));
-                if (!together) narration_ = unseenLog();
-                aiWait_ = together ? 0.0 : 0.35;
-                return;
+                if (showPause_ || m_->over()) break;
             }
+        } else {
+            const int s = group.front();
+            const SeatSetup& seat = m_->setup().seats[static_cast<size_t>(s)];
+            auto h = m_->hiddenCopy(s, hideRng_);
+            applyAction(h->aiAction(s, seat.level, aiRng_));
+        }
+        if (!together) narration_ = unseenLog();
+        aiWait_ = together ? 0.0 : 0.35;
         return;
     }
     // One move at a time so each can be seen; at Instant, a burst of moves a

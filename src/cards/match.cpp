@@ -122,7 +122,8 @@ SeatPlace seatPlace(int seat, int viewer, int seats) {
     const float t = static_cast<float>(rel - 1) / static_cast<float>(others - 1); // 0..1
     if (t < 0.2f) return {150, 380, 1};
     if (t > 0.8f) return {kScreenW - 150, 380, 3};
-    const float x = 250 + (kScreenW - 500) * (t - 0.2f) / 0.6f;
+    // The top row keeps clear of the sidebar (x < 240) on the left.
+    const float x = 330 + (kScreenW - 660) * (t - 0.2f) / 0.6f;
     return {x, 100, 2};
 }
 
