@@ -61,7 +61,7 @@ std::vector<Rect> cardRects(const Zone& z) {
         break;
     }
     case Lay::Fan: {
-        float step = cw * 0.45f;
+        float step = cw * 0.62f;
         if (z.w > 0 && n > 1) step = std::min(step, (z.w - cw) / (n - 1));
         if (step < 6) step = 6;
         for (int i = 0; i < n; ++i) r.push_back({z.x + i * step, z.y, cw, ch});
@@ -111,11 +111,11 @@ SeatPlace seatPlace(int seat, int viewer, int seats) {
     if (rel == 0) return {kScreenW / 2, 640, 0};
     // The others spread clockwise from the left, over the top, to the right.
     const int others = seats - 1;
-    if (others == 1) return {kScreenW / 2, 80, 2};
+    if (others == 1) return {kScreenW / 2, 100, 2};
     if (others == 2) return rel == 1 ? SeatPlace{150, 300, 1} : SeatPlace{kScreenW - 150, 300, 3};
     if (others == 3) {
         if (rel == 1) return {150, 320, 1};
-        if (rel == 2) return {kScreenW / 2, 80, 2};
+        if (rel == 2) return {kScreenW / 2, 100, 2};
         return {kScreenW - 150, 320, 3};
     }
     // 4 or more others: left side, top row, right side.
@@ -123,7 +123,7 @@ SeatPlace seatPlace(int seat, int viewer, int seats) {
     if (t < 0.2f) return {150, 380, 1};
     if (t > 0.8f) return {kScreenW - 150, 380, 3};
     const float x = 250 + (kScreenW - 500) * (t - 0.2f) / 0.6f;
-    return {x, 80, 2};
+    return {x, 100, 2};
 }
 
 // ---- Saves --------------------------------------------------------------------
@@ -229,5 +229,12 @@ const GameInfo* findGame(const std::string& id) {
         if (g->id == id) return g;
     return nullptr;
 }
+
+std::vector<TutorialNote> Match::tutorialTour(int) const {
+    return {{"Your cards are at the bottom of the screen. The other players sit around the table.", kPointNothing},
+            {"The line at the top always says what happens now.", kPointPrompt}};
+}
+
+std::string Match::tutorialHelp(int seat) const { return scene(seat, {}).prompt; }
 
 } // namespace ct

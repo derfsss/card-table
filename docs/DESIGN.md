@@ -54,6 +54,53 @@ computer players and (later) network play work for all of them unchanged:
   Computer players never draw from the match's generator: any randomness
   they need comes from their own.
 
+## Settings and rule options
+
+Two levels, as in Pioneer:
+
+- **Settings** (the Settings window, from the launcher or the in-game Menu)
+  apply to every game: full screen, vertical sync, effects volume, computer
+  speed, hand summaries, your name. Changes wait for Apply; Reset defaults
+  resets the open tab.
+- **Rule options** belong to one game (`GameInfo.options`) and are set on its
+  page in the launcher, each with a one-line help and "Reset to standard
+  rules". A game never adds an option for something that is a setting.
+
+Computer speed works as in Pioneer: 1.1 s, 0.55 s, 0.18 s or no wait
+between computer moves (Slow, Normal, Fast, Instant). At Instant up to 400
+computer moves run each frame, stopping as soon as a person has something to
+do; autosave and sounds happen once a frame, not once a move. In a game with
+no person playing, end-of-hand summaries close by themselves (at once at
+Instant), so `CardTable --demo GAME SEED 3` plays whole games at full speed.
+
+## Tutorial
+
+Every game has a step-by-step tutorial (launcher: Tutorial). It is the
+game's `tutorialSeed` deal with default options, the player against Beginner
+computers. The screen does the work; each game gives two texts:
+
+- `tutorialTour(viewer)`: the tour before the first move, one note at a time,
+  each pointing at a zone id of `scene()` or at the program's parts
+  (`kPointSidebar`, `kPointLog`, `kPointPrompt`, `kPointButtons`,
+  `kPointTags`). Start with the aim of the game, then the table, then how a
+  turn goes.
+- `tutorialHelp(seat)`: on the player's turn, what is going on and what they
+  may do now, for this exact moment (what must be followed, what's allowed
+  and why, a rule of thumb). Plain words; no need to name the best move.
+
+Then after each computer move the box shows what happened (the new log
+lines) and waits for Next; moves made at the same time as the player
+(passing) are shown as "Just now" in the help instead. "Suggest a move" asks
+the Normal computer and describes its move in the log's words; "Do it for
+me" plays it. Hide turns the box off and the game plays on as usual.
+
+The soak checks that each game gives its own tour (not the generic one),
+that each note points at a zone on the screen, that the help is never empty,
+and plays the tutorial deal. Check by eye with
+`CardTable --tutorial GAME N --shot file.bmp SECONDS` (presses Next or Do it
+for me N times). On Windows run the program from PowerShell: the Bash
+tool's sandbox stops it reading its assets.
+
 ## Hot-seat play
 
 When two or more people share one screen, the screen shows a "Pass to
