@@ -36,6 +36,10 @@ public:
     bool won() const { return won_; }
     bool finished() const { return done_; }
     int moves() const { return moves_; }
+    // Test only: replaces the cards in play with `piles`, each listed bottom
+    // to top, in an order each game gives with its own override. Saves of a
+    // match changed this way do not replay.
+    virtual void testLayout(const std::vector<std::vector<Card>>& piles) { (void)piles; }
 
 protected:
     explicit Patience(const Setup& s) : Match(s) {}
