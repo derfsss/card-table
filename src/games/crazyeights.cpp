@@ -525,6 +525,9 @@ private:
     std::vector<std::vector<Card>> hands_;
     std::vector<Card> stock_, discard_; // top is last
     std::vector<int> scores_, lastPenalty_;
+    // The last hand's penalties, kept when the next hand is dealt (the
+    // Expert's play-outs read them after the deal has cleared lastPenalty_).
+    std::vector<int> endedPenalty_;
     std::vector<int> voids_; // per seat: suits it drew on (bit per suit), public
     Phase phase_ = kPlaying;
     int handNo_ = 0, dealer_ = 0, turn_ = 0, suit_ = 0, dir_ = 1, pendingDraw_ = 0, passesInRow_ = 0, outSeat_ = -1;
@@ -712,6 +715,7 @@ private:
             pen[static_cast<size_t>(s)] = p;
         }
         lastPenalty_ = pen;
+        endedPenalty_ = pen;
         std::ostringstream sum;
         sum << "End of hand " << handNo_ << ": "
             << (outSeat_ >= 0 ? seatName(outSeat_) + " went out." : std::string("play was blocked.")) << "\n\n";
@@ -856,10 +860,10 @@ private:
             sim.step(a);
         }
         if (sim.handNo_ != hand || sim.phase_ == kOver) {
-            const int mine = sim.lastPenalty_[static_cast<size_t>(seat)];
+            const int mine = sim.endedPenalty_[static_cast<size_t>(seat)];
             int others = 0;
             for (int s = 0; s < seats(); ++s)
-                if (s != seat) others += sim.lastPenalty_[static_cast<size_t>(s)];
+                if (s != seat) others += sim.endedPenalty_[static_cast<size_t>(s)];
             if (oneHand()) return (sim.outSeat_ == seat ? 1000 : 0) - mine;
             return (sim.outSeat_ == seat ? 100 : 0) - mine * 4 + others / (seats() - 1);
         }

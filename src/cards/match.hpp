@@ -108,8 +108,21 @@ struct SeatTag {
     bool active = false;      // waiting on this seat
 };
 
+// A scoring track drawn on the table (the Cribbage board): a bar of `max`
+// holes with a tick every `marks`, and a front and back peg.
+struct Track {
+    float x = 0, y = 0, w = 0;  // the bar, left end at x, y
+    int max = 121;
+    int marks = 5;
+    std::string label;          // drawn to the left of the bar
+    int value = 0;              // the front peg (0: at the start)
+    int behind = -1;            // the back peg (-1: none)
+    bool active = false;        // highlighted
+};
+
 struct Scene {
     std::vector<Zone> zones;
+    std::vector<Track> tracks;
     std::vector<Button> buttons;
     std::vector<SeatTag> tags;
     std::string prompt;                // what the viewer should do now

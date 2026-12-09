@@ -579,7 +579,7 @@ const GameInfo& goFishInfo() {
     static const GameInfo info{
         "gofish",
         "Go Fish",
-        "Shedding",
+        "Family games",
         "Ask for cards and collect books of four.",
         2,
         6,

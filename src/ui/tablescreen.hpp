@@ -29,6 +29,7 @@ private:
     void drawScene(const Scene& sc);
     void drawZone(const Zone& z, bool hover, int hoverIndex);
     void drawTags(const Scene& sc);
+    void drawTracks(const Scene& sc);
     void drawSidebar(const Scene& sc);
     void drawLog();
     float drawTopStrip(); // the header; returns where the strip's left part ends

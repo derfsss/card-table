@@ -513,7 +513,39 @@ void TableScreen::drawScene(const Scene& sc) {
     const Hit hover = hitTest(sc);
     for (const Zone& z : sc.zones)
         drawZone(z, hover.any && hover.pick.zone == z.id, hover.pick.kind == Pick::CardPick ? hover.pick.index : -1);
+    drawTracks(sc);
     drawTags(sc);
+}
+
+// Scoring tracks (the Cribbage board): a wooden strip, a tick every few
+// holes, a peg for the score and one for the score before it.
+void TableScreen::drawTracks(const Scene& sc) {
+    auto& g = app_.gfx;
+    for (const Track& t : sc.tracks) {
+        if (t.max <= 0 || t.w <= 0) continue;
+        const float h = 18;
+        if (!t.label.empty()) {
+            const std::string l = asciiText(t.label);
+            g.text(l, t.x - g.textWidth(l, Font::Small) - 10, t.y + 1, t.active ? kGold : kText, Font::Small);
+        }
+        g.panel(t.x - 4, t.y - 3, t.w + 8, h + 6, Color{96, 62, 30, 235}, t.active ? kGold : Color{60, 38, 18});
+        const float step = t.w / static_cast<float>(t.max);
+        for (int i = 1; i <= t.max; ++i) {
+            const float hx = t.x + step * (static_cast<float>(i) - 0.5f);
+            const bool mark = t.marks > 0 && i % t.marks == 0;
+            if (step >= 4) g.fillRect(hx - 1, t.y + h / 2 - 1, 2, 2, Color{40, 24, 10, 200});
+            if (mark) g.fillRect(hx + step / 2 - 0.5f, t.y + 2, 1, h - 4, Color{240, 210, 150, 110});
+        }
+        auto peg = [&](int v, Color c) {
+            const float px = v <= 0 ? t.x - 2 : t.x + step * (static_cast<float>(std::min(v, t.max)) - 0.5f);
+            g.fillRect(px - 4, t.y + h / 2 - 6, 8, 12, Color{20, 12, 6});
+            g.fillRect(px - 3, t.y + h / 2 - 5, 6, 10, c);
+        };
+        if (t.behind >= 0) peg(t.behind, Color{150, 150, 160});
+        peg(t.value, t.active ? kGold : Color{230, 230, 240});
+        const std::string v = std::to_string(t.value);
+        g.text(v, t.x + t.w + 12, t.y + 1, kText, Font::Small);
+    }
 }
 
 bool TableScreen::frame(double dt) {
