@@ -147,11 +147,15 @@ public:
         case kOver: return resultText();
         case kBidding: {
             if (seat != turn_) return "Waiting for " + seatName(turn_) + " to bid.";
-            if (!looked_[seat])
-                return "Your side is behind by 100 or more, so before looking at your cards you may bid Blind Nil: "
+            if (!looked_[seat]) {
+                if (!blindAllowed(seat))
+                    return "Your partner bid Blind Nil, so you may not: press Look at my cards, then bid.";
+                return std::string(setup_.opt(kOptBlind) == 2 ? "In this game, " : "Your side is behind by 100 or more, so ") +
+                       "before looking at your cards you may bid Blind Nil: "
                        "you promise to win no tricks without seeing your hand (200 points if you do, minus 200 if "
                        "you don't). You and your partner then swap two cards. It is a gamble for a side that is far "
                        "behind; usually just look at your cards.";
+            }
             std::string t = "Bid how many tricks you expect to win. ";
             const int pb = bids_[partner];
             if (pb >= 0)
@@ -270,8 +274,8 @@ public:
         switch (phase_) {
         case kBidding:
             if (myTurn && !looked_[viewer]) {
-                sc.prompt = "Bid Blind Nil before looking at your cards, or look at them.";
-                sc.buttons.push_back({kBtnBlind, "Blind nil"});
+                sc.prompt = "Blind nil, or look at your cards?";
+                if (blindAllowed(viewer)) sc.buttons.push_back({kBtnBlind, "Blind nil"});
                 sc.buttons.push_back({kBtnLook, "Look at my cards"});
             } else if (myTurn) {
                 sc.prompt = "Your bid: how many tricks will you win?";

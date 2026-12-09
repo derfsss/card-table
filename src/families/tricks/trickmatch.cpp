@@ -21,6 +21,8 @@ Action TrickMatch::searchBest(int seat, const std::vector<Action>& cands, int si
         auto sampleM = base->clone();
         auto* sample = static_cast<TrickMatch*>(sampleM.get());
         sample->hideFrom(seat, rng);
+        // Later deals come from the match's generator: a guess, not the real one.
+        sample->rng_.reseed(rng.next());
         for (size_t i = 0; i < cands.size(); ++i) {
             auto simM = sample->clone();
             auto* sim = static_cast<TrickMatch*>(simM.get());

@@ -233,25 +233,9 @@ public:
             return {kPlay, seat, {heuristicPlay(seat, level, rng)}};
         }
         if (phase_ == kDiscarding) return {kDiscard, seat, {chooseDiscard(seat)}};
-        const Action h = heuristicBid(seat, level, rng);
-        if (level >= 3 && (phase_ == kRound1 || phase_ == kRound2)) {
-            // Try the heuristic's choice against passing and the best alternatives.
-            std::vector<Action> cands = {h};
-            auto add = [&](const Action& a) {
-                if (isLegal(a) && std::find(cands.begin(), cands.end(), a) == cands.end()) cands.push_back(a);
-            };
-            add({kPass, seat, {}});
-            if (phase_ == kRound1) {
-                add({kOrder, seat, {0}});
-                if (strengthFor(seat, suitOf(upCard_)) >= 95) add({kOrder, seat, {1}});
-            } else {
-                const int best = bestSuit(seat);
-                add({kCall, seat, {best, 0}});
-                if (strengthFor(seat, best) >= 95) add({kCall, seat, {best, 1}});
-            }
-            return searchBest(seat, cands, 32, rng);
-        }
-        return h;
+        // Bidding: the Expert bids as the Normal player does. (A search over
+        // order up / pass, scored on this hand alone, measured weaker.)
+        return heuristicBid(seat, level, rng);
     }
 
     // ---- Screen -------------------------------------------------------------
@@ -300,10 +284,7 @@ public:
         switch (phase_) {
         case kRound1:
             if (myTurn) {
-                sc.prompt = viewer == dealer_ ? "Pick up the " + cardName(upCard_) + " (making " + suitWord(suitOf(upCard_)) +
-                                                    " trumps), or pass."
-                                              : "Order up the " + cardName(upCard_) + " (making " +
-                                                    suitWord(suitOf(upCard_)) + " trumps), or pass.";
+                sc.prompt = (viewer == dealer_ ? "Pick up the " : "Order up the ") + cardName(upCard_) + ", or pass?";
                 sc.buttons.push_back({kBtnPass, "Pass"});
                 sc.buttons.push_back({kBtnOrder, viewer == dealer_ ? "Pick up" : "Order up",
                                       isLegal({kOrder, viewer, {alone ? 1 : 0}})});
@@ -411,6 +392,9 @@ protected:
                 note("The " + cardName(upCard_) + " is turned down.");
             } else {
                 note("Everyone passed: the cards are dealt again.");
+                // A hand with no score: searches stop here (the next deal is not theirs to see).
+                ++handsDone_;
+                lastGain_[0] = lastGain_[1] = 0;
                 startHand();
             }
             return;

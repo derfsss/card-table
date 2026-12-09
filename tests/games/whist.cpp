@@ -137,6 +137,35 @@ void whistTests() {
         playOut(*m);
         CHECK(tricks::whistScores(*m)[1] == 7 && !m->over());
     }
+    // Three honours, and the rule one point short of game. Seat 0 is dealt
+    // the J, Q and K of Hearts (trumps) instead of its three lowest clubs,
+    // which go to seat 3. Traced with the first legal card each time: seat 0
+    // wins three trump tricks and three club tricks (seat 3 must follow with
+    // its little clubs), then seat 3 trumps the 8 of Clubs and runs its
+    // hearts: 7 tricks to seats 1 and 3 (1 point), 6 to seats 0 and 2.
+    // Seats 0 and 2 held three honours: 2 points.
+    {
+        tricks::Rig r = oneSuitEach(3, 0);
+        r.hands[0][0] = makeCard(kHearts, kJack);
+        r.hands[0][1] = makeCard(kHearts, kQueen);
+        r.hands[0][2] = makeCard(kHearts, kKing);
+        r.hands[3][9] = makeCard(kClubs, 2);
+        r.hands[3][10] = makeCard(kClubs, 3);
+        r.hands[3][11] = makeCard(kClubs, 4);
+        Setup h = s;
+        h.options[1] = 1;
+        auto m = tricks::rigWhist(h, r);
+        playOut(*m);
+        // 3 + 2 honours = 5: seats 0 and 2 win the game on honours.
+        CHECK(tricks::whistScores(*m) == (std::vector<int>{5, 1, 1, 0}));
+        CHECK(m->over());
+        // Starting on 4 (one short of 5), they may not score honours.
+        r.scores = {4, 0};
+        auto m2 = tricks::rigWhist(h, r);
+        playOut(*m2);
+        CHECK(tricks::whistScores(*m2) == (std::vector<int>{4, 1, 0, 0}));
+        CHECK(!m2->over());
+    }
     // A rubber: winning one game is not the end; scores start again at 0.
     {
         Setup h = s;
