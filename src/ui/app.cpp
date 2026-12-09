@@ -174,6 +174,7 @@ bool App::init(SDL_Window* w, SDL_Renderer* r, const std::string& prefOverride) 
     loadSettings();
     audio.setVolumes(0, settings.effects);
     if (settings.fullscreen) SDL_SetWindowFullscreen(window_, true);
+    SDL_SetRenderVSync(r, settings.vsync ? 1 : 0);
     return ok;
 }
 
@@ -208,6 +209,8 @@ void App::loadSettings() {
         else if (key == "speed") ls >> settings.aiSpeed;
         else if (key == "effects") ls >> settings.effects;
         else if (key == "fullscreen") ls >> settings.fullscreen;
+        else if (key == "vsync") ls >> settings.vsync;
+        else if (key == "summaries") ls >> settings.summaries;
         else if (key == "name") {
             std::getline(ls, settings.playerName);
             if (!settings.playerName.empty() && settings.playerName[0] == ' ') settings.playerName.erase(0, 1);
@@ -242,12 +245,14 @@ void App::loadSettings() {
     }
     settings.aiSpeed = std::clamp(settings.aiSpeed, 0, 3);
     settings.effects = std::clamp(settings.effects, 0, 10);
+    settings.summaries = std::clamp(settings.summaries, 0, 1);
 }
 
 void App::saveSettings() {
     std::ostringstream o;
     o << "lastgame " << settings.lastGame << "\nspeed " << settings.aiSpeed << "\neffects " << settings.effects
-      << "\nfullscreen " << (settings.fullscreen ? 1 : 0) << "\nname " << settings.playerName << "\n";
+      << "\nfullscreen " << (settings.fullscreen ? 1 : 0) << "\nvsync " << (settings.vsync ? 1 : 0)
+      << "\nsummaries " << settings.summaries << "\nname " << settings.playerName << "\n";
     for (const auto& [id, p] : settings.games) {
         o << "game " << id << ' ' << p.seats.size() << '\n';
         for (const SeatSetup& s : p.seats) o << "seat " << (s.ai ? 1 : 0) << ' ' << s.level << ' ' << s.name << '\n';
@@ -276,7 +281,157 @@ GamePrefs& App::prefsFor(const GameInfo& g) {
 }
 
 void App::startGame(const Setup& s) {
-    auto m = createMatch(s);
+    pendingStart_ = std::make_unique<Setup>(s);
+    pendingTutorial_ = false;
+}
+
+void App::startTutorial(const GameInfo& g) {
+    Setup s;
+    s.game = g.id;
+    s.seed = g.tutorialSeed;
+    for (int i = 0; i < g.defSeats; ++i)
+        s.seats.push_back(i == 0 ? SeatSetup{settings.playerName, false, 2} : SeatSetup{computerName(i), true, 1});
+    for (const OptionDef& o : g.options) s.options.push_back(o.def);
+    pendingStart_ = std::make_unique<Setup>(s);
+    pendingTutorial_ = true;
+}
+
+void App::openSettings() {
+    edit_ = settings;
+    settingsTab_ = 2; // Game: speed is what's changed most
+    showSettings_ = true;
+}
+
+std::string App::settingsKey(const Settings& s) const {
+    return std::to_string(s.fullscreen) + std::to_string(s.vsync) + "|" + std::to_string(s.effects) + "|" +
+           std::to_string(s.aiSpeed) + std::to_string(s.summaries) + "|" + s.playerName;
+}
+
+void App::applySettings(const Settings& before) {
+    if (before.fullscreen != settings.fullscreen) SDL_SetWindowFullscreen(window_, settings.fullscreen);
+    if (before.vsync != settings.vsync) SDL_SetRenderVSync(gfx.sdl(), settings.vsync ? 1 : 0);
+    audio.setVolumes(0, settings.effects);
+    // The player's name goes on seat 0 of every game set up for one person.
+    if (before.playerName != settings.playerName)
+        for (auto& [id, p] : settings.games)
+            if (!p.seats.empty() && !p.seats[0].ai && p.seats[0].name == before.playerName)
+                p.seats[0].name = settings.playerName;
+    saveSettings();
+}
+
+void App::drawSettings() {
+    gfx.fillRect(0, 0, kScreenW, kScreenH, Color{0, 0, 0, 150});
+    const float w = 760, h = 460, x = (kScreenW - w) / 2, y = (kScreenH - h) / 2;
+    gfx.panel(x, y, w, h, Color{14, 36, 22, 250}, kGold);
+    gfx.textCentered("Settings", x + w / 2, y + 10, kGold, Font::Big);
+    gfx.textCentered("For every game. Each game's own rules are on its page in the game list.", x + w / 2, y + 44,
+                     kDimText, Font::Small);
+    const char* tabs[] = {"Display", "Sound", "Game"};
+    for (int t = 0; t < 3; ++t)
+        if (gfx.button(in, x + 30 + t * 150, y + 70, 140, 34, tabs[t], true, settingsTab_ == t, Font::Small))
+            settingsTab_ = t;
+    Settings& e = edit_;
+    const Settings d;
+    const float lx = x + 40, cx = x + 250, row = 58;
+    float ry = y + 130;
+    auto onOff = [&](const char* name, bool& v, float yy) {
+        gfx.text(name, lx, yy + 7, kText, Font::Normal);
+        if (gfx.button(in, cx, yy, 140, 34, "On", true, v, Font::Small)) v = true;
+        if (gfx.button(in, cx + 150, yy, 140, 34, "Off", true, !v, Font::Small)) v = false;
+    };
+    if (settingsTab_ == 0) {
+        gfx.text("Window", lx, ry + 7, kText, Font::Normal);
+        if (gfx.button(in, cx, ry, 140, 34, "Full screen", true, e.fullscreen, Font::Small)) e.fullscreen = true;
+        if (gfx.button(in, cx + 150, ry, 140, 34, "Window", true, !e.fullscreen, Font::Small)) e.fullscreen = false;
+        gfx.text("F11 also switches", cx + 300, ry + 8, kDimText, Font::Small);
+        ry += row;
+        onOff("Vertical sync", e.vsync, ry);
+    } else if (settingsTab_ == 1) {
+        gfx.text("Effects volume", lx, ry + 7, kText, Font::Normal);
+        int& v = e.effects;
+        if (gfx.button(in, cx, ry, 34, 34, "-", v > 0, false, Font::Small)) --v;
+        for (int i = 0; i < 10; ++i) {
+            const float bx = cx + 42 + i * 22;
+            gfx.fillRect(bx, ry + 6, 18, 22, i < v ? kGold : Color{60, 80, 64});
+            if (in.click && in.in(bx, ry, 20, 34)) v = i + 1;
+        }
+        if (gfx.button(in, cx + 268, ry, 34, 34, "+", v < 10, false, Font::Small)) ++v;
+        gfx.text(v == 0 ? "off" : std::to_string(v * 10) + "%", cx + 314, ry + 8, kText, Font::Small);
+        if (!audio.available()) gfx.text("(no sound device)", cx + 370, ry + 8, Color{255, 160, 130}, Font::Small);
+    } else {
+        gfx.text("Computer speed", lx, ry + 7, kText, Font::Normal);
+        for (int sp = 0; sp < 4; ++sp)
+            if (gfx.button(in, cx + sp * 108, ry, 102, 34, kSpeeds[sp], true, e.aiSpeed == sp, Font::Small)) e.aiSpeed = sp;
+        gfx.text("Instant plays the computers' moves at once, until it's your turn", cx, ry + 38, kDimText,
+                 Font::Small);
+        ry += row + 14;
+        gfx.text("Hand summaries", lx, ry + 7, kText, Font::Normal);
+        if (gfx.button(in, cx, ry, 200, 34, "Wait for Continue", true, e.summaries == 0, Font::Small)) e.summaries = 0;
+        if (gfx.button(in, cx + 210, ry, 200, 34, "Close by themselves", true, e.summaries == 1, Font::Small))
+            e.summaries = 1;
+        gfx.text("the scores shown at the end of each hand", cx, ry + 38, kDimText, Font::Small);
+        ry += row + 14;
+        gfx.text("Your name", lx, ry + 7, kText, Font::Normal);
+        const bool editing = editingName_ == 100;
+        gfx.panel(cx, ry, 240, 34, editing ? Color{40, 60, 40} : Color{0, 0, 0, 90}, editing ? kGold : kPanelEdge);
+        gfx.text(e.playerName + (editing && static_cast<int>(clock_ * 2) % 2 ? "_" : ""), cx + 8, ry + 7, kText,
+                 Font::Normal);
+        if (in.click && in.in(cx, ry, 240, 34) && !editing) {
+            editingName_ = 100;
+            SDL_StartTextInput(window_);
+        } else if (editing) {
+            for (char c : in.typed)
+                if (c >= 32 && c < 127 && e.playerName.size() < 16) e.playerName += c;
+            if (in.backspace && !e.playerName.empty()) e.playerName.pop_back();
+            if (in.enter || (in.click && !in.in(cx, ry, 240, 34))) {
+                if (e.playerName.empty()) e.playerName = "Player";
+                editingName_ = -1;
+                SDL_StopTextInput(window_);
+                in.enter = false;
+            }
+        }
+    }
+    // This tab only, back to the defaults (still needs Apply).
+    const float by = y + h - 54;
+    if (gfx.button(in, x + 20, by, 150, 38, "Reset defaults")) {
+        if (settingsTab_ == 0) {
+            e.fullscreen = d.fullscreen;
+            e.vsync = d.vsync;
+        } else if (settingsTab_ == 1) {
+            e.effects = d.effects;
+        } else {
+            e.aiSpeed = d.aiSpeed;
+            e.summaries = d.summaries;
+            e.playerName = d.playerName;
+        }
+    }
+    const bool changed = settingsKey(e) != settingsKey(settings);
+    if (changed) gfx.text("Changes are not applied yet.", x + w - 430, by - 24, Color{255, 200, 120}, Font::Small);
+    if (gfx.button(in, x + w - 290, by, 130, 38, "Apply", changed, changed)) {
+        const Settings before = settings;
+        settings.fullscreen = e.fullscreen;
+        settings.vsync = e.vsync;
+        settings.effects = e.effects;
+        settings.aiSpeed = e.aiSpeed;
+        settings.summaries = e.summaries;
+        settings.playerName = e.playerName;
+        applySettings(before);
+    }
+    if (gfx.button(in, x + w - 150, by, 130, 38, "Close") || (in.escape && editingName_ != 100)) {
+        showSettings_ = false; // drops unapplied changes
+        if (editingName_ == 100) {
+            editingName_ = -1;
+            SDL_StopTextInput(window_);
+        }
+    }
+}
+
+namespace {
+std::unique_ptr<Match> makeMatch(const Setup& s) { return createMatch(s); }
+} // namespace
+
+void App::launchNow(const Setup& s) {
+    auto m = makeMatch(s);
     if (!m) {
         message_ = "That game is not available yet.";
         return;
@@ -302,10 +457,17 @@ void App::debugStart(const std::string& game, std::uint64_t seed, bool allComput
     s.seed = seed;
     const int n = std::clamp(seats > 0 ? seats : g->defSeats, g->minSeats, g->maxSeats);
     for (int i = 0; i < n; ++i)
-        s.seats.push_back(i == 0 && !allComputer ? SeatSetup{"You", false, 2} : SeatSetup{computerName(i), true, 2 + i % 2});
+        s.seats.push_back(i == 0 && !allComputer ? SeatSetup{"Player", false, 2} : SeatSetup{computerName(i), true, 2 + i % 2});
     for (const OptionDef& o : g->options) s.options.push_back(o.def);
     auto m = createMatch(s);
     if (m) table_ = std::make_unique<TableScreen>(*this, std::move(m));
+}
+
+void App::debugTutorial(const std::string& game, int nexts) {
+    if (const GameInfo* g = findGame(game); g && g->create) {
+        startTutorial(*g);
+        pendingNexts_ = nexts;
+    }
 }
 
 void App::toggleFullscreen() {
@@ -442,6 +604,8 @@ void App::drawLauncher() {
             showRules_ = true;
             rulesScroll_ = 0;
         }
+        if (gfx.button(in, px + 214, py + ph - 56, 180, 40, "Tutorial")) startTutorial(*sel);
+        gfx.text("Learn step by step, with every move explained", px + 404, py + ph - 44, kDimText, Font::Small);
         if (gfx.button(in, px + pw - 224, py + ph - 60, 200, 46, "Play", true, true, Font::Big)) {
             Setup s;
             s.game = sel->id;
@@ -454,7 +618,7 @@ void App::drawLauncher() {
         }
     }
 
-    // Bottom row: continue, speed, sound, full screen, quit.
+    // Bottom row: continue, settings, quit.
     const std::string saved = readText(autosavePath());
     std::unique_ptr<Match> resume;
     if (!saved.empty()) {
@@ -472,23 +636,8 @@ void App::drawLauncher() {
             message_ = "The saved game could not be loaded: " + err;
         }
     }
-    float bx = 290;
-    if (gfx.button(in, bx, 676, 200, 30, std::string("Computer speed: ") + kSpeeds[settings.aiSpeed], true, false,
-                   Font::Small)) {
-        settings.aiSpeed = (settings.aiSpeed + 1) % 4;
-        saveSettings();
-    }
-    bx += 210;
-    if (gfx.button(in, bx, 676, 150, 30, "Sound: " + std::to_string(settings.effects), true, false, Font::Small)) {
-        settings.effects = (settings.effects + 2) % 12;
-        if (settings.effects > 10) settings.effects = 0;
-        audio.setVolumes(0, settings.effects);
-        audio.play(kSfxCard);
-        saveSettings();
-    }
-    bx += 160;
-    if (gfx.button(in, bx, 676, 150, 30, settings.fullscreen ? "Windowed" : "Full screen", true, false, Font::Small))
-        toggleFullscreen();
+    if (gfx.button(in, 290, 672, 180, 36, "Settings")) openSettings();
+    gfx.text(std::string("Computer speed: ") + kSpeeds[settings.aiSpeed], 486, 682, kDimText, Font::Small);
     if (gfx.button(in, kScreenW - 130, 676, 100, 30, "Quit", true, false, Font::Small)) quit_ = true;
     if (!message_.empty()) gfx.text(message_, 290, 650, Color{255, 180, 160}, Font::Small);
 }
@@ -497,8 +646,12 @@ void App::frame(double dt) {
     clock_ += dt;
     SDL_SetRenderDrawColor(gfx.sdl(), 10, 40, 20, 255);
     SDL_RenderClear(gfx.sdl());
+    // While the Settings window is open, everything under it is drawn but
+    // takes no input and (at the table) doesn't move on.
+    const tabletop::Input realIn = in;
+    if (showSettings_) in = tabletop::Input{};
     if (table_) {
-        if (!table_->frame(dt) || pendingLauncher_) {
+        if (!table_->frame(showSettings_ ? 0.0 : dt) || pendingLauncher_) {
             table_.reset();
             pendingLauncher_ = false;
         }
@@ -514,6 +667,22 @@ void App::frame(double dt) {
             if (sel && !rulesPanel(gfx, in, sel->name, rulesText(sel->id), rulesScroll_)) showRules_ = false;
         } else {
             drawLauncher();
+        }
+    }
+    in = realIn;
+    if (showSettings_) drawSettings();
+    if (pendingStart_) {
+        const Setup s = *pendingStart_;
+        const bool tut = pendingTutorial_;
+        pendingStart_.reset();
+        pendingTutorial_ = false;
+        if (tut) {
+            auto m = createMatch(s);
+            if (m) table_ = std::make_unique<TableScreen>(*this, std::move(m), true);
+            if (table_) table_->autoNext = pendingNexts_;
+            pendingNexts_ = 0;
+        } else {
+            launchNow(s);
         }
     }
     if (gfx.takeClicked()) audio.play(kSfxClick);

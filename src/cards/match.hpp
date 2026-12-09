@@ -151,6 +151,16 @@ struct LogLine {
 
 class Match;
 
+// Tutorial mode: one stop on the tour of the table shown before the first
+// move. `point` is a zone id from scene() (the box points at that zone), or
+// one of the kPoint values for the program's own parts of the screen.
+constexpr int kPointNothing = -1, kPointSidebar = -2, kPointLog = -3, kPointPrompt = -4, kPointButtons = -5,
+              kPointTags = -6;
+struct TutorialNote {
+    std::string text;
+    int point = kPointNothing;
+};
+
 struct GameInfo {
     std::string id;     // "hearts": saves and rules file (assets/rules/<id>.txt)
     std::string name;   // "Hearts"
@@ -160,6 +170,9 @@ struct GameInfo {
     bool solo = false;  // one player, with undo
     std::vector<OptionDef> options;
     std::unique_ptr<Match> (*create)(const Setup&) = nullptr; // nullptr: not available yet
+    // The deal the tutorial uses (default options, you against Beginners):
+    // pick one that shows the game's main moves early.
+    std::uint64_t tutorialSeed = 1;
 };
 
 class Match {
@@ -200,6 +213,15 @@ public:
     // tests and simple computer players; may be empty for games with too
     // many, which then must make aiAction cover everything).
     virtual std::vector<Action> legalActions(int seat) const = 0;
+
+    // Tutorial mode (every game gives both; see docs/DESIGN.md, "Tutorial").
+    // The tour of the table for `viewer`, shown in order before the first move.
+    virtual std::vector<TutorialNote> tutorialTour(int viewer) const;
+    // For a person at `seat` whose turn it is: what is going on and what they
+    // may do now, in a few plain sentences, for this exact moment (phase,
+    // what they must follow, what is allowed and why). Naming the best move
+    // isn't needed: the screen offers a suggestion from the Normal computer.
+    virtual std::string tutorialHelp(int seat) const;
 
     const std::vector<Action>& history() const { return history_; }
     const std::vector<LogLine>& log() const { return log_; }

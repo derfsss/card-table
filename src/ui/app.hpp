@@ -23,13 +23,21 @@ struct GamePrefs {
     std::vector<int> options;
 };
 
+// Settings for every game (the Settings window). Each game's own rule
+// options are kept per game in `games` and set on its launcher page.
 struct Settings {
+    // Display
+    bool fullscreen = false;
+    bool vsync = true;
+    // Sound
+    int effects = 7; // 0..10
+    // Game
+    int aiSpeed = 1;   // 0 slow, 1 normal, 2 fast, 3 instant (as in Pioneer)
+    int summaries = 0; // end-of-hand summaries: 0 wait for Continue, 1 close by themselves
+    std::string playerName = "Player";
+    // Remembered, not shown in the window
     std::map<std::string, GamePrefs> games;
     std::string lastGame = "hearts";
-    std::string playerName = "You";
-    int aiSpeed = 1;      // 0 slow, 1 normal, 2 fast, 3 instant
-    int effects = 7;      // 0..10
-    bool fullscreen = false;
 };
 
 class TableScreen;
@@ -44,7 +52,13 @@ public:
     bool wantsQuit() const override { return quit_; }
 
     // Starts a game from a setup (fresh) or a saved/replayed match.
+    // Starts at the end of this frame (safe to call from the table screen).
     void startGame(const Setup& s);
+    void openSettings();
+    void launchNow(const Setup& s);
+    // The step-by-step tutorial for a game: you against Beginners, its tutorial deal.
+    void startTutorial(const GameInfo& g);
+    void debugTutorial(const std::string& game, int nexts);
     void resumeGame(std::unique_ptr<Match> m);
     void toLauncher();
     void play(Sfx s) { audio.play(s); }
@@ -76,6 +90,9 @@ private:
     void drawSeats(const GameInfo& g, GamePrefs& p, float x, float y);
     void drawOptions(const GameInfo& g, GamePrefs& p, float x, float y);
     void toggleFullscreen();
+    void drawSettings();
+    void applySettings(const Settings& before);
+    std::string settingsKey(const Settings& s) const; // the window's fields, for "changed?"
 
     SDL_Window* window_ = nullptr;
     std::unique_ptr<TableScreen> table_;
@@ -86,6 +103,12 @@ private:
     float rulesScroll_ = 0;
     bool pendingLauncher_ = false;
     std::string message_;
+    std::unique_ptr<Setup> pendingStart_;
+    bool pendingTutorial_ = false;
+    int pendingNexts_ = 0;
+    bool showSettings_ = false;
+    int settingsTab_ = 0;
+    Settings edit_; // the Settings window's copy until Apply
 };
 
 // The "How to play" panel: draws the rules text, scrolled; false when closed.

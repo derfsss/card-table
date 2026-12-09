@@ -39,12 +39,17 @@ int main(int argc, char** argv) {
             if (std::string(argv[i]) == "--prefs") prefs = argv[i + 1];
         ct::App app;
         if (!app.init(window, renderer, prefs)) SDL_Log("Some assets failed to load; continuing.");
-        // --shot FILE SECONDS, --demo GAME SEED [SPEED] (all computer), --play GAME SEED [SEATS]
+        // --shot FILE SECONDS, --demo GAME SEED [SPEED] (all computer; 3 = Instant), --play GAME SEED [SEATS],
+        // --tutorial GAME [NEXTS] (presses Next that many times)
         for (int i = 1; i < argc; ++i) {
             const std::string a = argv[i];
             if (a == "--shot" && i + 2 < argc) {
                 app.shotPath = argv[++i];
                 app.shotAt = SDL_atof(argv[++i]);
+            } else if (a == "--tutorial" && i + 1 < argc) {
+                const std::string game = argv[++i];
+                const int nexts = (i + 1 < argc && argv[i + 1][0] != '-') ? SDL_atoi(argv[++i]) : 0;
+                app.debugTutorial(game, nexts);
             } else if ((a == "--demo" || a == "--play") && i + 2 < argc) {
                 const std::string game = argv[++i];
                 const std::uint64_t seed = SDL_strtoull(argv[++i], nullptr, 10);
