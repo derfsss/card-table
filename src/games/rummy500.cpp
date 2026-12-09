@@ -441,7 +441,7 @@ public:
             std::vector<int> cnt;
             for (const TMeld& m : table_) cnt.push_back(static_cast<int>(m.cards.size()));
             std::vector<rummy::Placed> at;
-            const float scale = rummy::packMelds(cnt, {}, 252, 296, 1035 - 252, 495 - 296, at, 0.6f, 0.3f, 0);
+            const float scale = rummy::packMelds(cnt, {}, 264, 296, 1035 - 264, 495 - 296, at, 0.6f, 0.3f, 0);
             for (size_t i = 0; i < table_.size(); ++i) {
                 Zone z = rummy::meldZone(kZMeld + static_cast<int>(i), table_[i].cards, at[i], scale);
                 z.target = true;

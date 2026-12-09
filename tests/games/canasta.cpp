@@ -183,6 +183,19 @@ void canastaTests() {
         // Side 1: no red threes, hands AH 8C and 6D 3S: -40.
         CHECK(rummy::canastaTestScore(*m, 1) == -40);
     }
+    // ---- Red threes for a side that has melded: +100 each ----
+    // As above, but seat 2 was dealt the 3D (laid out, replaced by the 9S):
+    // side 0 = 80 + 300 + 40 + 200 + 100 - (4S 7S Jo 9S = 70) = 650.
+    {
+        const auto h0 = H({"KH", "KS", "KD", "KC", "KH", "KS", "2C", "QH", "QS", "QD", "5C"});
+        auto hs = hands(h0);
+        hs[2] = H({"4S", "7S", "Jo", "3D"});
+        auto m = rummy::makeCanastaTest(s4, deal4(hs, H({"7H"}), H({"4C", "QC", "9S"})));
+        CHECK(m->apply({kDraw, 0, {}}));
+        CHECK(m->apply(meld(0, {{13, {"KH", "KS", "KD", "KC", "KH", "KS", "2C"}}, {12, {"QH", "QS", "QD", "QC"}}})));
+        CHECK(m->apply({kDiscard, 0, {C("5C")}}));
+        CHECK(rummy::canastaTestScore(*m, 0) == 650);
+    }
     // ---- Two players: two canastas to go out ----
     {
         const Setup s2 = testSetup(g, 2, 1);

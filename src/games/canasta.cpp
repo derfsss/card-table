@@ -748,7 +748,7 @@ private:
             lz.id = labelZone;
             lz.lay = Lay::Row;
             lz.x = x + w / 2 - 36;
-            lz.y = labelZone == kZMine ? y : y + 22;
+            lz.y = labelZone == kZMine ? y : y + 40;
             lz.label = ranks.empty() ? label + " go here" : label;
             // Your own side's label is always shown (above its melds).
             if (ranks.empty() || labelZone == kZMine) sc.zones.push_back(lz);
