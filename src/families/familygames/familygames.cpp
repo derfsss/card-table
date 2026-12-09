@@ -56,7 +56,7 @@ PileSpot pileSpot(int seat, int viewer, int seats) {
         p.py = sp.y - 20;
         p.tx = sp.x;
         p.ty = sp.y - 50;
-        p.cx = kScreenW - 300 - kCardW;
+        p.cx = p.px - 20 - 230; // the played cards fan out towards the pile, keeping clear of it
         p.cy = sp.y - 20;
         break;
     }
