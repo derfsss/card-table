@@ -195,7 +195,7 @@ public:
             const int pl = placeNow(s);
             if (pl >= 0) l = "Out: " + titleName(pl, n);
             else l = std::to_string(k) + " cards";
-            if (!titles_.empty()) l += "  (" + titleName(lastPlace(s), n) + ")";
+            if (pl < 0 && !titles_.empty()) l += "  (" + titleName(lastPlace(s), n) + ")";
             l += "  " + std::to_string(scores_[static_cast<size_t>(s)]) + " pts";
             if (phase_ == kPlaying && passed_[static_cast<size_t>(s)] && !last_.empty() && pl < 0) l += "  - passed";
             line2[static_cast<size_t>(s)] = l;
@@ -256,11 +256,11 @@ public:
             sc.prompt = resultText();
         }
 
+        // Short: with seven players a seat sits next to the sidebar. The
+        // points are on the name plates.
         sc.sidebar.push_back("Hand " + std::to_string(handNo_) + "   (" + lengthText() + ")");
-        sc.sidebar.push_back(std::string("Twos ") + (twosHigh() ? "high" : "low") + (jokers() ? ", jokers top" : ""));
-        if (passOut()) sc.sidebar.push_back("Passing: out until the next lead");
-        sc.sidebar.push_back("");
-        for (int s : standings()) sc.sidebar.push_back(seatName(s) + ": " + std::to_string(scores_[static_cast<size_t>(s)]));
+        sc.sidebar.push_back(std::string("Twos ") + (twosHigh() ? "high" : "low") + (jokers() ? ", jokers top" : "") +
+                             (passOut() ? "; pass = out" : ""));
         return sc;
     }
 
