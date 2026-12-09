@@ -489,7 +489,8 @@ void App::debugStart(const std::string& game, std::uint64_t seed, bool allComput
     const int n = std::clamp(seats > 0 ? seats : g->defSeats, g->minSeats, g->maxSeats);
     for (int i = 0; i < n; ++i)
         s.seats.push_back(i == 0 && !allComputer ? SeatSetup{"Player", false, 2} : SeatSetup{computerName(i), true, 2 + i % 2});
-    for (const OptionDef& o : g->options) s.options.push_back(o.def);
+    // The rule options saved for this game (the defaults when none are).
+    s.options = prefsFor(*g).options;
     auto m = createMatch(s);
     if (m) table_ = std::make_unique<TableScreen>(*this, std::move(m));
 }
@@ -609,9 +610,12 @@ void App::drawOptions(const GameInfo& g, GamePrefs& p, float x, float y, float w
             if (i > 0) gfx.fillRect(bx + 10, ry - 6, bw - 20, 1, Color{255, 255, 255, 30});
             gfx.text(asciiText(o.label), bx + 14, ry, kText, Font::Small);
             gfx.textWrapped(asciiText(o.help), bx + 14, ry + 20, textW, kDimText, Font::Small);
-            const std::string choice = asciiText(o.choices[static_cast<size_t>(p.options[i])]);
-            const bool changed = p.options[i] != o.def;
-            if (gfx.button(boxIn, bx + bw - btnW - 24, ry + 2, btnW, 30, choice, true, changed, Font::Small)) {
+            // An option fixed by another one shows the fixed choice, greyed.
+            const bool fixed = o.fixedBy >= 0 && p.options[static_cast<size_t>(o.fixedBy)] == o.fixedWhen;
+            const int shown = fixed ? o.fixedTo : p.options[i];
+            const std::string choice = asciiText(o.choices[static_cast<size_t>(shown)]);
+            const bool changed = !fixed && p.options[i] != o.def;
+            if (gfx.button(boxIn, bx + bw - btnW - 24, ry + 2, btnW, 30, choice, !fixed, changed, Font::Small)) {
                 p.options[i] = (p.options[i] + 1) % static_cast<int>(o.choices.size());
                 saveSettings();
             }

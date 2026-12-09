@@ -1,5 +1,8 @@
 // Crazy Eights (docs/rules/crazyeights.md): 2-6 players, match the suit or
-// rank of the top discard; eights are wild and name the next suit.
+// rank of the top discard; eights are wild and name the next suit. The
+// "Derf's Choice" special cards make Jacks wild instead: Aces reverse, Twos
+// and Fours make the next player pick up (they add up), Sevens skip, Eights
+// give another go, and nobody goes out on one of those cards.
 #include <algorithm>
 #include <sstream>
 
@@ -21,10 +24,12 @@ enum ZoneId { kZoneStock = 1, kZoneDiscard = 2 };
 enum ButtonId { kBtnDraw = 1, kBtnPass = 2, kBtnSuit = 10 }; // kBtnSuit + suit
 
 constexpr int kEight = 8;
+enum Special { kEightsOnly = 0, kPagat = 1, kDerf = 2 };
 
-int penalty(Card c) {
+// The wild card scores 50.
+int penalty(Card c, int wild) {
     const int r = rankOf(c);
-    if (r == kEight) return 50;
+    if (r == wild) return 50;
     if (r >= kJack && r <= kKing) return 10;
     if (r == kAce) return 1;
     return r;
@@ -74,7 +79,7 @@ public:
             if (a.args.empty() || a.args.size() > 2) return false;
             const Card c = a.args[0];
             if (!hasCard(playable(a.seat), c)) return false;
-            if (rankOf(c) == kEight) return a.args.size() == 2 && a.args[1] >= 0 && a.args[1] < 4;
+            if (rankOf(c) == wild()) return a.args.size() == 2 && a.args[1] >= 0 && a.args[1] < 4;
             return a.args.size() == 1;
         }
         case kDraw: return a.args.empty() && mayDraw(a.seat);
@@ -91,7 +96,7 @@ public:
         }
         if (phase_ != kPlaying || seat != turn_) return v;
         for (Card c : playable(seat)) {
-            if (rankOf(c) == kEight)
+            if (rankOf(c) == wild())
                 for (int s = 0; s < 4; ++s) v.push_back({kPlay, seat, {c, s}});
             else
                 v.push_back({kPlay, seat, {c}});
@@ -128,9 +133,11 @@ public:
     std::vector<TutorialNote> tutorialTour(int viewer) const override {
         const int n = seats();
         std::vector<TutorialNote> t;
-        t.push_back({"Welcome to Crazy Eights. The aim is to be the first to get rid of all your cards. Everyone "
-                     "else then scores penalty points for the cards they still hold: 50 for an eight, 10 for a "
-                     "picture card, and the number on the others (an Ace is 1).",
+        const std::string w = wildWord();
+        t.push_back({"Welcome to Crazy Eights" + std::string(derf() ? ", played with Derf's Choice" : "") +
+                         ". The aim is to be the first to get rid of all your cards. Everyone else then scores "
+                         "penalty points for the cards they still hold: 50 for a" + (derf() ? " Jack" : "n eight") +
+                         ", 10 for a picture card, and the number on the others (an Ace is 1).",
                      kPointNothing});
         t.push_back({"These are your cards. Only you can see them.", kZoneHand});
         t.push_back({"The other players sit around the table. You see how many cards they hold, not what they are.",
@@ -138,13 +145,25 @@ public:
         t.push_back({"This is the discard pile. On your turn you play one card on it that matches the top card's "
                      "SUIT or its RANK: on the 7 of Hearts you may play any heart, or any 7.",
                      kZoneDiscard});
-        t.push_back({"Eights are wild: you may play an eight on anything, and then you name the suit the next "
-                     "player must play. Save them for when you are stuck!",
+        t.push_back({w + "s are wild: you may play a" + (derf() ? " Jack" : "n eight") +
+                         " on anything, and then you name the suit the next player must play. Save them for when "
+                         "you are stuck!",
                      kZoneHand});
-        t.push_back({"This is the stock. Instead of playing, you may draw one card from it (click it or press "
-                     "Draw); that ends your turn.",
-                     kZoneStock});
-        if (specials())
+        if (derf())
+            t.push_back({"This is the stock. When you can't play, you draw from it (click it or press Draw) until "
+                         "you can.",
+                         kZoneStock});
+        else
+            t.push_back({"This is the stock. Instead of playing, you may draw one card from it (click it or press "
+                         "Draw); that ends your turn.",
+                         kZoneStock});
+        if (derf())
+            t.push_back({"Derf's Choice: an Ace turns the direction round, a Two makes the next player pick up two "
+                         "and a Four pick up four, unless they play a Two or Four on it (a Two only on a Two) - "
+                         "the cards add up. A Seven makes the next player miss a turn, and an Eight gives you "
+                         "another go. You can't go out on any of these cards, or on a Jack.",
+                         kPointNothing});
+        else if (specials())
             t.push_back({"Special cards are on: a Queen makes the next player miss a turn, an Ace turns the "
                          "direction round, and a Two makes the next player draw two unless they play a Two.",
                          kPointNothing});
@@ -157,26 +176,32 @@ public:
     std::string tutorialHelp(int seat) const override {
         if (phase_ == kOver) return resultText();
         if (phase_ == kNominating)
-            return "The first card turned up was an eight. You dealt, so you name the suit the first player must "
-                   "play. Pick the suit you hold most of: press its button.";
+            return "The first card turned up was a" + std::string(derf() ? " Jack" : "n eight") +
+                   ". You dealt, so you name the suit the first player must play. Pick the suit you hold most of: "
+                   "press its button.";
         if (seat != turn_) return "Waiting for " + seatName(turn_) + ".";
         const Card top = discard_.back();
         const auto can = playable(seat);
         const auto& hand = hands_[static_cast<size_t>(seat)];
         std::string t;
+        if (pendingDraw_ > 0 && derf())
+            return std::string("A ") + (rankOf(top) == 2 ? "Two" : "Four") + " was played on you: play " +
+                   (rankOf(top) == 2 ? "a Two or a Four" : "a Four") + " to pass it on (the cards add up), or press "
+                   "Draw " + std::to_string(pendingDraw_) + " to pick them up.";
         if (pendingDraw_ > 0)
             return "A Two was played on you: play a Two of your own to pass the penalty on (it grows by two), or "
                    "press Draw " + std::to_string(pendingDraw_) + " to take the cards. Eights don't help here.";
         if (justDrew_)
             return "You drew the " + cardName(hand.back()) + " and it fits, so you may play it now (click it), or "
                    "press Pass to keep it.";
-        if (rankOf(top) == kEight)
-            t = "The top card is an eight and its player named " + std::string(suitName(suit_)) +
-                ", so you must play a card of that suit - or another eight. ";
+        const std::string w = derf() ? "Jack" : "eight";
+        if (rankOf(top) == wild())
+            t = "The top card is a" + std::string(derf() ? " " : "n ") + w + " and its player named " +
+                std::string(suitName(suit_)) + ", so you must play a card of that suit - or another " + w + ". ";
         else
             t = "The top card is the " + cardName(top) + ". You may play any " +
                 std::string(suitName(suitOf(top) & 3)) + " card or any " + shedding::rankWord(rankOf(top)) +
-                ", or an eight on anything. ";
+                ", or a" + (derf() ? " " : "n ") + w + " on anything. ";
         if (can.empty()) {
             t += "You have nothing that fits (the greyed cards don't), so ";
             t += mayDraw(seat) ? "draw a card from the stock." : "you must pass.";
@@ -184,10 +209,13 @@ public:
         }
         t += "The cards you may play are bright; click one to play it.";
         bool eight = false;
-        for (Card c : can) eight = eight || rankOf(c) == kEight;
+        for (Card c : can) eight = eight || rankOf(c) == wild();
         if (eight)
-            t += " After clicking an eight, press the button of the suit you want next: the suit you hold most of "
-                 "is usually best. Keep eights for when nothing else fits - they cost 50 if you are caught with one.";
+            t += " After clicking a" + std::string(derf() ? " " : "n ") + w +
+                 ", press the button of the suit you want next: the suit you hold most of is usually best. Keep " + w +
+                 "s for when nothing else fits - they cost 50 if you are caught with one.";
+        if (derf() && hand.size() == 1 && can.empty())
+            t += " Your last card does something, and you can't go out on it.";
         if (drawRule() == kDrawAnyTime && mayDraw(seat)) t += " You may also draw instead, but that adds a card.";
         if (hand.size() == 2) t += " Play well: one more card after this and you are out!";
         return t;
@@ -240,7 +268,7 @@ public:
         disc.lay = Lay::Pile;
         disc.x = kScreenW / 2 + 14;
         disc.y = 270;
-        disc.label = rankOf(discard_.back()) == kEight ? std::string("Suit: ") + suitName(suit_) : "Discards";
+        disc.label = rankOf(discard_.back()) == wild() ? std::string("Suit: ") + suitName(suit_) : "Discards";
         SceneCard top;
         top.card = discard_.back();
         top.glow = true;
@@ -263,27 +291,30 @@ public:
         switch (phase_) {
         case kNominating:
             if (seated && viewer == dealer_) {
-                sc.prompt = "An eight was turned up: choose the suit to play.";
+                sc.prompt = "A" + std::string(derf() ? " Jack" : "n eight") + " was turned up: choose the suit to play.";
                 for (int s = 0; s < 4; ++s) sc.buttons.push_back({kBtnSuit + s, suitName(s)});
             } else {
-                sc.prompt = seatName(dealer_) + " turned up an eight and is choosing a suit.";
+                sc.prompt = seatName(dealer_) + " turned up a" + (derf() ? " Jack" : "n eight") + " and is choosing a suit.";
             }
             break;
         case kPlaying:
             if (myTurn) {
                 const auto chosen = selectedCards(sel, kZoneHand, shown);
-                const bool eight = chosen.size() == 1 && rankOf(chosen[0]) == kEight;
+                const bool eight = chosen.size() == 1 && rankOf(chosen[0]) == wild();
                 if (eight) {
-                    sc.prompt = "Choose the suit for your eight.";
+                    sc.prompt = "Choose the suit for your " + wildWord() + ".";
                     for (int s = 0; s < 4; ++s) sc.buttons.push_back({kBtnSuit + s, suitName(s)});
                 } else if (pendingDraw_ > 0) {
-                    sc.prompt = "Play a Two, or draw " + std::to_string(pendingDraw_) + " cards.";
+                    sc.prompt = derf() ? std::string("Play ") + (rankOf(discard_.back()) == 2 ? "a Two or a Four" : "a Four") +
+                                             ", or pick up " + std::to_string(pendingDraw_) + " cards."
+                                       : "Play a Two, or draw " + std::to_string(pendingDraw_) + " cards.";
                 } else if (justDrew_ && drawRule() == kDrawThenPlay) {
                     sc.prompt = "You may play the card you drew, or pass.";
                 } else {
                     sc.prompt = "Match the " + suitWord + " or the " + shedding::rankWord(rankOf(discard_.back())) +
-                                ", or play an eight.";
-                    if (rankOf(discard_.back()) == kEight) sc.prompt = "Play a " + suitWord.substr(0, suitWord.size() - 1) + " or an eight, or draw.";
+                                ", or play a" + (derf() ? " Jack." : "n eight.");
+                    if (rankOf(discard_.back()) == wild())
+                        sc.prompt = "Play a " + suitWord.substr(0, suitWord.size() - 1) + " or a" + (derf() ? " Jack" : "n eight") + ", or draw.";
                 }
                 if (!eight) {
                     sc.buttons.push_back({kBtnDraw, pendingDraw_ > 0 ? "Draw " + std::to_string(pendingDraw_) : "Draw", mayDraw(viewer)});
@@ -301,7 +332,8 @@ public:
         sc.sidebar.push_back("Suit to follow: " + suitWord);
         if (specials()) {
             sc.sidebar.push_back(std::string("Play goes ") + (dir_ > 0 ? "left" : "right"));
-            if (pendingDraw_ > 0) sc.sidebar.push_back("Twos waiting: draw " + std::to_string(pendingDraw_));
+            if (pendingDraw_ > 0) sc.sidebar.push_back((derf() ? "To pick up: " : "Twos waiting: draw ") + std::to_string(pendingDraw_));
+            if (derf()) sc.sidebar.push_back("Derf's Choice: Jacks are wild");
         }
         if (!oneHand()) {
             sc.sidebar.push_back("");
@@ -345,7 +377,7 @@ public:
         if (p.kind == Pick::CardPick && p.zone == kZoneHand && p.index >= 0 && p.index < static_cast<int>(shown.size())) {
             const Card c = shown[static_cast<size_t>(p.index)];
             if (phase_ != kPlaying || viewer != turn_ || !hasCard(playable(viewer), c)) return r;
-            if (rankOf(c) == kEight) {
+            if (rankOf(c) == wild()) {
                 const bool was = isSelected(sel, kZoneHand, p.index);
                 sel.clear();
                 if (!was) sel.push_back(p); // then a suit button
@@ -373,7 +405,7 @@ protected:
             justDrew_ = false;
             if (suitOf(c) >= 0) voids_[static_cast<size_t>(a.seat)] &= ~(1 << (suitOf(c) & 3));
             passesInRow_ = 0;
-            if (rankOf(c) == kEight) {
+            if (rankOf(c) == wild()) {
                 suit_ = a.args[1];
                 note(seatName(a.seat) + " plays the " + cardName(c) + " and names " + suitName(suit_) + ".");
             } else {
@@ -386,9 +418,24 @@ protected:
                 endHand();
                 return;
             }
+            if (hand.size() == 1) note(seatName(a.seat) + " has one card left!");
             int step = 1;
-            if (specials()) {
-                const int r = rankOf(c);
+            const int r = rankOf(c);
+            if (derf()) {
+                if (r == kAce) {
+                    if (n > 2) dir_ = -dir_;
+                    else step = 0; // two players: another go
+                }
+                if (r == 2) pendingDraw_ += 2;
+                if (r == 4) pendingDraw_ += 4;
+                if (r == 7) step = 2;
+                if (r == kEight) step = 0;
+                if (step == 0) note(seatName(a.seat) + " has another go.");
+                if (r == 7) note(seatName(seatAfter(turn_, 1)) + " misses a turn.");
+                if (pendingDraw_ > 0) note(seatName(seatAfter(turn_, 1)) + " must play a " +
+                                           (r == 2 ? "Two or a Four" : "Four") + ", or pick up " +
+                                           std::to_string(pendingDraw_) + ".");
+            } else if (specials()) {
                 if (r == kQueen) step = 2;
                 if (r == kAce && n > 2) dir_ = -dir_;
                 if (r == 2) pendingDraw_ += 2;
@@ -459,8 +506,17 @@ private:
     bool justDrew_ = false; // kDrawThenPlay: the last card in the hand was just drawn and may be played
     bool quiet_ = false;    // computer players' trial games: no log
 
-    int drawRule() const { return setup_.opt(kOptDrawing); }
-    bool specials() const { return setup_.opt(kOptSpecial) == 1; }
+    // Derf's Choice always draws until you can play.
+    int drawRule() const { return derf() ? kDrawUntil : setup_.opt(kOptDrawing); }
+    bool specials() const { return setup_.opt(kOptSpecial) != kEightsOnly; }
+    bool derf() const { return setup_.opt(kOptSpecial) == kDerf; }
+    int wild() const { return derf() ? kJack : kEight; }
+    std::string wildWord() const { return derf() ? "Jack" : "eight"; }
+    // Derf's Choice: cards that do something, which nobody may go out on.
+    bool power(Card c) const {
+        const int r = rankOf(c);
+        return derf() && (r == kAce || r == 2 || r == 4 || r == 7 || r == kEight || r == kJack);
+    }
     bool reshuffle() const { return setup_.opt(kOptEmpty) == 0; }
     bool oneHand() const { return setup_.opt(kOptLength) == 0; }
     int limit() const { return setup_.opt(kOptLength) == 2 ? 200 : 100; }
@@ -476,11 +532,15 @@ private:
 
     // May this card go on the discard pile now (ignoring a drawn-card limit)?
     bool fits(Card c) const {
-        if (pendingDraw_ > 0) return rankOf(c) == 2;
-        if (rankOf(c) == kEight) return true;
+        if (pendingDraw_ > 0) {
+            // Derf's Choice: a Two goes on a Two; a Four on a Two or a Four.
+            if (derf()) return rankOf(c) == 4 || (rankOf(c) == 2 && rankOf(discard_.back()) == 2);
+            return rankOf(c) == 2;
+        }
+        if (rankOf(c) == wild()) return true;
         const Card top = discard_.back();
         if (suitOf(c) == suit_) return true;
-        return rankOf(top) != kEight && rankOf(c) == rankOf(top);
+        return rankOf(top) != wild() && rankOf(c) == rankOf(top);
     }
 
     std::vector<Card> playable(int seat) const {
@@ -490,8 +550,9 @@ private:
             if (!hand.empty() && fits(hand.back())) v.push_back(hand.back());
             return v;
         }
+        const bool last = hand.size() == 1; // Derf's Choice: not out on a power card
         for (Card c : hand)
-            if (fits(c) && !hasCard(v, c)) v.push_back(c);
+            if (fits(c) && !hasCard(v, c) && !(last && power(c))) v.push_back(c);
         return v;
     }
 
@@ -534,7 +595,7 @@ private:
     int handPenalty(int s) const {
         if (!lastPenalty_.empty()) return lastPenalty_[static_cast<size_t>(s)];
         int p = 0;
-        for (Card c : hands_[static_cast<size_t>(s)]) p += penalty(c);
+        for (Card c : hands_[static_cast<size_t>(s)]) p += penalty(c, wild());
         return p;
     }
 
@@ -566,11 +627,21 @@ private:
         turn_ = (dealer_ + 1) % n;
         note("Hand " + std::to_string(handNo_) + ": " + seatName(dealer_) + " deals and turns up the " + cardName(up) + ".");
         phase_ = kPlaying;
-        if (rankOf(up) == kEight) {
+        if (rankOf(up) == wild()) {
             phase_ = kNominating;
             return;
         }
-        if (specials()) {
+        if (derf()) {
+            const int r = rankOf(up);
+            if (r == kAce && n > 2) {
+                dir_ = -1;
+                turn_ = (dealer_ + n - 1) % n;
+            } else if (r == 2 || r == 4) {
+                pendingDraw_ = r;
+            } else if (r == 7) {
+                turn_ = (dealer_ + 2) % n;
+            }
+        } else if (specials()) {
             if (rankOf(up) == kAce && n > 2) {
                 dir_ = -1;
                 turn_ = (dealer_ + n - 1) % n;
@@ -587,7 +658,7 @@ private:
         std::vector<int> pen(static_cast<size_t>(n));
         for (int s = 0; s < n; ++s) {
             int p = 0;
-            for (Card c : hands_[static_cast<size_t>(s)]) p += penalty(c);
+            for (Card c : hands_[static_cast<size_t>(s)]) p += penalty(c, wild());
             pen[static_cast<size_t>(s)] = p;
         }
         lastPenalty_ = pen;
@@ -634,7 +705,7 @@ private:
     int bestSuit(int seat, Card without) const {
         int count[4] = {};
         for (Card c : hands_[static_cast<size_t>(seat)])
-            if (c != without && rankOf(c) != kEight) count[suitOf(c) & 3] += 10 + penalty(c);
+            if (c != without && rankOf(c) != wild()) count[suitOf(c) & 3] += 10 + penalty(c, wild());
         int best = 0;
         for (int s = 1; s < 4; ++s)
             if (count[s] > count[best]) best = s;
@@ -650,37 +721,47 @@ private:
         }
         if (level <= 1) {
             const Card c = can[static_cast<size_t>(rng.below(static_cast<int>(can.size())))];
-            if (rankOf(c) == kEight) return {kPlay, seat, {c, rng.below(4)}};
+            if (rankOf(c) == wild()) return {kPlay, seat, {c, rng.below(4)}};
             return {kPlay, seat, {c}};
         }
         int count[4] = {};
         for (Card c : hand)
-            if (rankOf(c) != kEight) ++count[suitOf(c) & 3];
+            if (rankOf(c) != wild()) ++count[suitOf(c) & 3];
         const int next = seatAfter(seat, 1);
         const size_t nextCards = hands_[static_cast<size_t>(next)].size();
         Card best = can[0];
         int bestScore = -1000000;
         for (Card c : can) {
             int sc;
-            if (rankOf(c) == kEight) {
+            if (rankOf(c) == wild()) {
                 // Keep eights for when nothing else will do, or to go out.
                 sc = hand.size() <= 2 ? 500 : -400;
             } else {
-                sc = count[suitOf(c) & 3] * 20 + penalty(c);
+                sc = count[suitOf(c) & 3] * 20 + penalty(c, wild());
                 // Changing to a suit we hold more of is good.
                 if (suitOf(c) != suit_) sc += (count[suitOf(c) & 3] - count[suit_ & 3]) * 10;
-                if (specials()) {
-                    const int r = rankOf(c);
+                const int r = rankOf(c);
+                if (derf()) {
+                    if ((r == 2 || r == 4 || r == 7) && nextCards <= 2) sc += 300; // hit a player about to go out
+                    if (r == 4 && pendingDraw_ > 0) sc += 50;                       // pass on the most
+                    if (r == kEight) {
+                        // Another go: good when something else will follow it.
+                        int follow = 0;
+                        for (Card f : hand)
+                            if (f != c && (suitOf(f) == suitOf(c) || rankOf(f) == kEight || rankOf(f) == wild())) ++follow;
+                        sc += follow > 0 ? 120 : -200;
+                    }
+                } else if (specials()) {
                     if ((r == 2 || r == kQueen) && nextCards <= 2) sc += 300; // hit a player about to go out
                 }
             }
             if (sc > bestScore) best = c, bestScore = sc;
         }
         // Normal players without a non-eight play may still draw first.
-        if (rankOf(best) == kEight && hand.size() > 2 && drawRule() == kDrawAnyTime && canDrawNow() && level == 2 &&
+        if (rankOf(best) == wild() && hand.size() > 2 && drawRule() == kDrawAnyTime && canDrawNow() && level == 2 &&
             nextCards > 2)
             return {kDraw, seat, {}};
-        if (rankOf(best) == kEight) return {kPlay, seat, {best, bestSuit(seat, best)}};
+        if (rankOf(best) == wild()) return {kPlay, seat, {best, bestSuit(seat, best)}};
         return {kPlay, seat, {best}};
     }
 
@@ -692,10 +773,10 @@ private:
             const int mask = voids_[static_cast<size_t>(o)];
             if (o == seat || mask == 0) continue;
             for (Card& c : hands_[static_cast<size_t>(o)]) {
-                if (rankOf(c) == kEight || !(mask >> (suitOf(c) & 3) & 1)) continue;
+                if (rankOf(c) == wild() || !(mask >> (suitOf(c) & 3) & 1)) continue;
                 std::vector<Card*> swaps;
                 for (Card& x : stock_)
-                    if (rankOf(x) == kEight || !(mask >> (suitOf(x) & 3) & 1)) swaps.push_back(&x);
+                    if (rankOf(x) == wild() || !(mask >> (suitOf(x) & 3) & 1)) swaps.push_back(&x);
                 for (int u = 0; u < n; ++u) {
                     if (u == seat || u == o) continue;
                     for (Card& x : hands_[static_cast<size_t>(u)])
@@ -733,7 +814,7 @@ private:
             return (sim.outSeat_ == seat ? 100 : 0) - mine * 4 + others / (seats() - 1);
         }
         int mine = 0;
-        for (Card c : sim.hands_[static_cast<size_t>(seat)]) mine += penalty(c);
+        for (Card c : sim.hands_[static_cast<size_t>(seat)]) mine += penalty(c, wild());
         return oneHand() ? -mine : -mine * 4;
     }
 
@@ -788,10 +869,12 @@ const GameInfo& crazyEightsInfo() {
         4,
         false,
         {
-            {"drawing", "Drawing", "When you may draw from the stock, and what happens next.",
-             {"Draw one card, any time", "Only when unable; may play the card drawn", "Only when unable; draw until you can play"}, 0},
-            {"special", "Special cards", "Other cards with powers besides the eights.",
-             {"Eights only", "Queens skip, Aces reverse, Twos draw two"}, 0},
+            {"drawing", "Drawing", "When you may draw from the stock, and what happens next (Derf's Choice: always until you can play).",
+             {"Draw one card, any time", "Only when unable; may play the card drawn", "Only when unable; draw until you can play"}, 0,
+             kOptSpecial, kDerf, kDrawUntil},
+            {"special", "Special cards", "Other cards with powers besides the eights. Derf's Choice: Jacks wild, Aces "
+             "reverse, Twos and Fours pick up (adding up), Sevens skip, Eights another go; no going out on those.",
+             {"Eights only", "Queens skip, Aces reverse, Twos draw two", "Derf's Choice"}, 0},
             {"emptystock", "When the stock runs out", "What happens when there is nothing left to draw.",
              {"Shuffle the discards into a new stock", "No new stock: pass if you can't play"}, 0},
             {"length", "Game length", "One hand, or penalty points added up to a target (lowest total wins).",

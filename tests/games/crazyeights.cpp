@@ -18,6 +18,146 @@ Card C(int rank, int suit) { return makeCard(suit, rank); }
 
 bool has(const std::vector<Action>& v, const Action& a) { return std::find(v.begin(), v.end(), a) != v.end(); }
 
+// Derf's Choice: Jacks wild; Ace reverses (another go with two); Twos and
+// Fours pick up and add up (a Two only on a Two, a Four on either); Seven
+// skips; Eight another go; nobody goes out on one of those; always draw
+// until you can play; everyone hears about a last card.
+void derfTests(const GameInfo& g) {
+    Setup s = testSetup(g, 4, 1);
+    s.options[kOptSpecial] = 2;
+    s.options[kOptDrawing] = 0; // ignored: Derf's Choice draws until able
+
+    // Jacks are wild (name a suit); eights are not.
+    Position p;
+    p.hands = {{C(kJack, kClubs), C(8, kClubs), C(5, kHearts), C(9, kSpades)},
+               {C(9, kHearts), C(3, kClubs), C(kKing, kSpades)},
+               {C(4, kClubs), C(5, kClubs), C(6, kClubs)},
+               {C(4, kSpades), C(5, kSpades), C(6, kSpades)}};
+    p.pile = {C(9, kDiamonds)};
+    p.stock = {C(10, kClubs), C(10, kDiamonds), C(10, kSpades)};
+    auto m = shedding::crazyEightsAt(s, p);
+    CHECK(m->isLegal({kPlay, 0, {C(kJack, kClubs), kHearts}}));
+    CHECK(!m->isLegal({kPlay, 0, {C(8, kClubs), kHearts}}));
+    CHECK(!m->isLegal({kPlay, 0, {C(8, kClubs)}}));  // an 8 doesn't fit the 9 of Diamonds
+    CHECK(m->isLegal({kPlay, 0, {C(9, kSpades)}}));  // rank match
+    CHECK(!m->isLegal({kDraw, 0, {}}));              // drawing only when unable
+    CHECK(m->apply({kPlay, 0, {C(kJack, kClubs), kHearts}}));
+    CHECK(m->waitingOn() == std::vector<int>{1});
+    CHECK(m->isLegal({kPlay, 1, {C(9, kHearts)}}));
+    CHECK(!m->isLegal({kPlay, 1, {C(3, kClubs)}}));
+
+    // An Eight: another go, matching the Eight's suit (or another Eight).
+    p.pile = {C(5, kClubs)};
+    m = shedding::crazyEightsAt(s, p);
+    CHECK(m->apply({kPlay, 0, {C(8, kClubs)}}));
+    CHECK(m->waitingOn() == std::vector<int>{0});
+    CHECK(!m->isLegal({kPlay, 0, {C(5, kHearts)}}));
+    CHECK(!m->isLegal({kPlay, 0, {C(9, kSpades)}}));
+    CHECK(m->isLegal({kPlay, 0, {C(kJack, kClubs), kSpades}}));
+
+    // A Seven skips the next player.
+    Position q;
+    q.hands = {{C(7, kHearts), C(3, kSpades)}, {C(9, kHearts)}, {C(5, kHearts)}, {C(6, kHearts)}};
+    q.pile = {C(9, kHearts)};
+    q.stock = {C(10, kClubs)};
+    m = shedding::crazyEightsAt(s, q);
+    CHECK(m->apply({kPlay, 0, {C(7, kHearts)}}));
+    CHECK(m->waitingOn() == std::vector<int>{2});
+    // An Ace reverses (four players): after C's Ace, B plays next.
+    q.hands = {{C(3, kSpades), C(3, kClubs)}, {C(9, kHearts), C(9, kClubs)},
+               {C(kAce, kHearts), C(5, kClubs)}, {C(6, kHearts), C(6, kClubs)}};
+    q.turn = 2;
+    m = shedding::crazyEightsAt(s, q);
+    CHECK(m->apply({kPlay, 2, {C(kAce, kHearts)}}));
+    CHECK(m->waitingOn() == std::vector<int>{1});
+
+    // Twos and Fours: a Two goes on a Two, a Four on a Two or a Four; the
+    // cards add up: 2 + 2 + 4 + 4 = 12 for D, who can't answer.
+    Position t;
+    t.hands = {{C(2, kHearts), C(9, kClubs)},
+               {C(2, kClubs), C(4, kDiamonds), C(9, kDiamonds)},
+               {C(4, kSpades), C(2, kSpades), C(9, kSpades)},
+               {C(kKing, kHearts), C(9, kHearts)}};
+    t.pile = {C(5, kHearts)};
+    for (int i = 0; i < 20; ++i) t.stock.push_back(C(3 + i % 10, i % 4));
+    m = shedding::crazyEightsAt(s, t);
+    CHECK(m->apply({kPlay, 0, {C(2, kHearts)}}));
+    CHECK(m->isLegal({kPlay, 1, {C(2, kClubs)}}));
+    CHECK(m->isLegal({kPlay, 1, {C(4, kDiamonds)}}));
+    CHECK(!m->isLegal({kPlay, 1, {C(9, kDiamonds)}}));
+    CHECK(m->apply({kPlay, 1, {C(2, kClubs)}}));
+    CHECK(m->apply({kPlay, 2, {C(4, kSpades)}}));
+    // On a Four, a Two may not be played.
+    CHECK(!m->isLegal({kPlay, 3, {C(kKing, kHearts)}}));
+    CHECK(m->legalActions(3).size() == 1); // only picking up 8
+    CHECK(m->apply({kDraw, 3, {}}));
+    CHECK(m->waitingOn() == std::vector<int>{0});
+    CHECK(m->scene(0, {}).sidebar.size() > 0);
+    // Four Fours in a row: 16 to pick up.
+    Position f;
+    f.hands = {{C(4, kHearts), C(9, kClubs)}, {C(4, kClubs), C(9, kDiamonds)},
+               {C(4, kSpades), C(9, kSpades)}, {C(4, kDiamonds), C(9, kHearts)}};
+    f.pile = {C(5, kHearts)};
+    f.stock = t.stock;
+    m = shedding::crazyEightsAt(s, f);
+    CHECK(m->apply({kPlay, 0, {C(4, kHearts)}}));
+    CHECK(m->apply({kPlay, 1, {C(4, kClubs)}}));
+    CHECK(m->apply({kPlay, 2, {C(4, kSpades)}}));
+    CHECK(m->apply({kPlay, 3, {C(4, kDiamonds)}}));
+    CHECK(m->apply({kDraw, 0, {}}));
+    const Scene sa = m->scene(0, {});
+    size_t held = 0;
+    for (const Zone& z : sa.zones)
+        if (z.id == kZoneHand) held = z.cards.size();
+    CHECK(held == 17); // the 9 of Clubs and 16 picked up
+
+    // No going out on a card that does something: A's last card is the
+    // 7 of Hearts, so A must draw (until A can play).
+    Position o;
+    o.hands = {{C(7, kHearts)}, {C(9, kHearts)}, {C(5, kHearts)}, {C(6, kHearts)}};
+    o.pile = {C(9, kHearts)};
+    o.stock = {C(3, kHearts), C(kKing, kClubs)}; // the King comes first
+    m = shedding::crazyEightsAt(s, o);
+    CHECK(!m->isLegal({kPlay, 0, {C(7, kHearts)}}));
+    CHECK(m->legalActions(0).size() == 1); // draw
+    CHECK(m->apply({kDraw, 0, {}}));
+    CHECK(m->waitingOn() == std::vector<int>{0});   // A plays on
+    CHECK(m->isLegal({kPlay, 0, {C(7, kHearts)}})); // not the last card any more
+    CHECK(!m->isLegal({kDraw, 0, {}}));
+    // Only the 7 fits, and A can't go out on it next turn either.
+
+    // A last card is announced to everyone.
+    Position l;
+    l.hands = {{C(5, kHearts), C(6, kHearts)}, {C(9, kClubs)}, {C(9, kSpades)}, {C(9, kDiamonds)}};
+    l.pile = {C(9, kHearts)};
+    l.stock = {C(3, kClubs)};
+    m = shedding::crazyEightsAt(s, l);
+    CHECK(m->apply({kPlay, 0, {C(5, kHearts)}}));
+    bool told = false;
+    for (const auto& e : m->log()) told = told || e.text.find("A has one card left!") != std::string::npos;
+    CHECK(told);
+
+    // Two players: an Ace gives another go.
+    Setup s2 = testSetup(g, 2, 1);
+    s2.options[kOptSpecial] = 2;
+    Position w;
+    w.hands = {{C(kAce, kHearts), C(5, kHearts)}, {C(9, kClubs)}};
+    w.pile = {C(9, kHearts)};
+    w.stock = {C(3, kClubs)};
+    m = shedding::crazyEightsAt(s2, w);
+    CHECK(m->apply({kPlay, 0, {C(kAce, kHearts)}}));
+    CHECK(m->waitingOn() == std::vector<int>{0});
+
+    // Whole games of Derf's Choice at every table size, one hand and longer.
+    SoakStats st;
+    for (int n = 2; n <= 6; ++n)
+        for (int k = 0; k < 8; ++k) {
+            std::vector<int> opts = s.options;
+            opts[kOptLength] = k % 2;
+            soakOne(g, n, 500 + static_cast<std::uint64_t>(k) * 131 + static_cast<std::uint64_t>(n), k, st, &opts);
+        }
+}
+
 void crazyEightsTests() {
     const GameInfo& g = crazyEightsInfo();
     Setup s = testSetup(g, 3, 1);
@@ -184,6 +324,8 @@ void crazyEightsTests() {
     CHECK(!r.act && sel.size() == 1);
     r = cm->pick(0, sel, {Pick::ButtonPick, -1, -1, 10 + kHearts});
     CHECK(r.act && r.action == (Action{kPlay, 0, {C(8, kClubs), kHearts}}));
+
+    derfTests(g);
 }
 
 } // namespace

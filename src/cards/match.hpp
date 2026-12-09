@@ -34,6 +34,9 @@ struct OptionDef {
     std::string help;  // one line for the set-up screen
     std::vector<std::string> choices;
     int def = 0;       // the standard rules
+    // Fixed by another option: while option `fixedBy` is set to `fixedWhen`,
+    // this one is played as choice `fixedTo` and can't be changed.
+    int fixedBy = -1, fixedWhen = -1, fixedTo = -1;
 };
 
 struct SeatSetup {
