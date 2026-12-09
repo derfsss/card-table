@@ -23,6 +23,8 @@ long long choose(int n, int k);
 // Chance, in thousandths, that h cards drawn at random from a pool of
 // `pool` cards holding `good` good ones include at least k good ones.
 int chanceAtLeast(int pool, int good, int h, int k);
+// The same for exactly k good ones.
+int chanceExactly(int pool, int good, int h, int k);
 
 // A position set up by hand, for tests. Each game uses the fields it needs.
 struct Position {

@@ -41,4 +41,11 @@ int chanceAtLeast(int pool, int good, int h, int k) {
     return static_cast<int>(hit * 1000 / all);
 }
 
+int chanceExactly(int pool, int good, int h, int k) {
+    if (h > pool) h = pool;
+    const long long all = choose(pool, h);
+    if (all <= 0 || k < 0) return 0;
+    return static_cast<int>(choose(good, k) * choose(pool - good, h - k) * 1000 / all);
+}
+
 } // namespace ct::shedding
