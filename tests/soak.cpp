@@ -109,6 +109,21 @@ void soakOne(const GameInfo& info, int n, std::uint64_t seed, int k, SoakStats& 
     // hideFrom must really hide something: in a game with more than one seat,
     // some seat's copy must look different from where another seat sits.
     bool hidSomething = n == 1;
+    // The tutorial's tour: there is one, and it points at things on the screen.
+    {
+        const auto tour = m->tutorialTour(0);
+        CHECK(!tour.empty());
+        const Scene sc0 = m->scene(0, {});
+        for (const TutorialNote& t : tour) {
+            CHECK(!t.text.empty());
+            bool found = t.point <= kPointNothing && t.point >= kPointTags;
+            for (const Zone& z : sc0.zones) found = found || z.id == t.point;
+            if (!found)
+                std::printf("FAIL %s: tutorial note points at zone %d, which isn't on the screen\n", info.id.c_str(),
+                            t.point);
+            g_fail += !found;
+        }
+    }
     const bool clicker = k % 2 == 1;
     int guard = 0;
     const int limit = 30000;
@@ -154,6 +169,7 @@ void soakOne(const GameInfo& info, int n, std::uint64_t seed, int k, SoakStats& 
             ++g_fail;
             return;
         }
+        if (guard % 11 == 0) CHECK(!m->tutorialHelp(who).empty());
         if (guard % 13 == 0) {
             const auto legal = m->legalActions(who);
             for (const Action& l : legal) CHECK(m->isLegal(l));
