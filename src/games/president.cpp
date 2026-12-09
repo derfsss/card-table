@@ -158,9 +158,9 @@ public:
         const int k = static_cast<int>(last_.size());
         std::string what = k == 1 ? "a single " : k == 2 ? "a pair of " : k == 3 ? "three " : "four ";
         std::string t = seatName(lastSeat_) + " played " +
-                        (k == 1 ? "a single " + rankText(last_[0]) : what + rankText(last_[0]) + "s") + ". To beat it you need " +
-                        (k == 1 ? "one higher card" : std::to_string(k) + " cards of the same rank, higher than " +
-                                                         rankText(last_[0])) +
+                        (k == 1 ? "a single " + rankText(last_[0]) : what + pluralText(last_[0])) + ". To beat it you need " +
+                        (k == 1 ? "one higher card" : std::to_string(k) + " cards of the same rank, higher than the " +
+                                                         pluralText(last_[0])) +
                         ". ";
         bool any = false;
         for (const Action& a : legalActions(seat)) any = any || a.type == kPlay;
@@ -428,6 +428,7 @@ private:
         return r;
     }
     std::string rankText(Card c) const { return isJoker(c) ? "Joker" : shedding::rankWord(rankOf(c)); }
+    std::string pluralText(Card c) const { return isJoker(c) ? "Jokers" : shedding::rankPlural(rankOf(c)); }
     std::string describe(const std::vector<Card>& cs) const {
         if (cs.empty()) return "nothing";
         if (cs.size() == 1) return "the " + cardName(cs[0]);

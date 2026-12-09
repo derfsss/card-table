@@ -1,6 +1,7 @@
 // Go Fish (docs/rules/gofish.md): 2-6 players ask each other for ranks and
 // collect books of four.
 #include <algorithm>
+#include <cstdint>
 #include <sstream>
 
 #include "cards/table.hpp"
@@ -195,6 +196,7 @@ public:
                 const Card want = a.args[1];
                 if (knownAt_[static_cast<size_t>(want)] == o) sc = 100000;
                 else if (knownAt_[static_cast<size_t>(want)] != kUnknown) sc = -100000; // known elsewhere
+                else if (lacks_[static_cast<size_t>(o)] >> want & 1) sc = -50000;    // they said "Go fish" to it
                 else sc = unknownTotal ? 10000LL * unknownInHand[o] / unknownTotal : 0;
                 if (knownHolds(o, r) && known == 0 && knownAt_[static_cast<size_t>(want)] == kUnknown)
                     sc += 3000; // they hold one of the unknown cards of this rank
@@ -400,6 +402,7 @@ protected:
             return;                         // another turn
         }
         if (!exact) denied_[static_cast<size_t>(o)] |= bit(r);
+        else lacks_[static_cast<size_t>(o)] |= std::uint64_t{1} << want;
         say(seatName(o) + " says \"Go fish!\"");
         if (stock_.empty()) {
             say("There is no stock to fish from.");
@@ -410,6 +413,7 @@ protected:
         stock_.pop_back();
         mine.push_back(c);
         denied_[static_cast<size_t>(me)] = 0; // the new card could be anything
+        lacks_[static_cast<size_t>(me)] = 0;
         const bool lucky = exact ? c == want : rankOf(c) == r;
         if (lucky) {
             knownAt_[static_cast<size_t>(c)] = me;
@@ -443,6 +447,7 @@ private:
     std::vector<Card> stock_;             // top is last
     std::vector<int> knownAt_;            // per card: the seat everyone knows holds it, or kUnknown / kBooked
     std::vector<int> asked_, denied_;     // per seat: ranks it is known to hold / known not to hold (bits)
+    std::vector<std::uint64_t> lacks_;    // per seat: exact cards it was asked for and didn't have (bits)
     Phase phase_ = kPlaying;
     int turn_ = 0;
 
@@ -457,6 +462,7 @@ private:
         knownAt_.assign(52, kUnknown);
         asked_.assign(static_cast<size_t>(n), 0);
         denied_.assign(static_cast<size_t>(n), 0);
+        lacks_.assign(static_cast<size_t>(n), 0);
         phase_ = kPlaying;
         turn_ = 0;
     }
@@ -515,6 +521,7 @@ private:
             ++k;
         }
         denied_[static_cast<size_t>(s)] = 0;
+        lacks_[static_cast<size_t>(s)] = 0;
         say(seatName(s) + " has no cards and draws " + std::to_string(k) + " from the stock.");
         say("You drew " + listCards(got) + ".", s);
         checkBooks(s);
