@@ -137,6 +137,22 @@ void derfTests(const GameInfo& g) {
     for (const auto& e : m->log()) told = told || e.text.find("A has one card left!") != std::string::npos;
     CHECK(told);
 
+    // Penalty points: Jack 50, Four 40, Two 20, Ace/Seven/Eight 10, King 10,
+    // others their number. A goes out at once; B holds
+    // J+4+2+A+7+8+K+5 = 50+40+20+10+10+10+10+5 = 155.
+    Position pp;
+    pp.hands = {{C(5, kHearts)},
+                {C(kJack, kClubs), C(4, kClubs), C(2, kClubs), C(kAce, kClubs), C(7, kClubs), C(8, kClubs),
+                 C(kKing, kClubs), C(5, kClubs)},
+                {C(9, kSpades)}, {C(9, kDiamonds)}};
+    pp.pile = {C(5, kDiamonds)};
+    pp.stock = {C(3, kSpades)};
+    m = shedding::crazyEightsAt(s, pp);
+    CHECK(m->apply({kPlay, 0, {C(5, kHearts)}}));
+    CHECK(m->over());
+    CHECK(m->pauseText().find("B:  155 penalty") != std::string::npos);
+    CHECK(m->pauseText().find("C:  9 penalty") != std::string::npos);
+
     // Two players: an Ace gives another go.
     Setup s2 = testSetup(g, 2, 1);
     s2.options[kOptSpecial] = 2;

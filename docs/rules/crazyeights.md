@@ -83,8 +83,9 @@ A house variation, chosen under **Special cards**. Everything above
 applies, except:
 
 - **Jacks are wild**, not eights: a Jack may be played on anything, and
-  its player names the suit to follow. A Jack scores 50 penalty points; an
-  Eight scores 8.
+  its player names the suit to follow.
+- **Penalty points:** Jack 50, Four 40, Two 20; Ace, Seven, Eight, King
+  and Queen 10; the other cards their number.
 - **Ace:** the direction of play reverses. With two players, you have
   another go.
 - **Two:** the next player picks up two cards, unless they play a Two or a

@@ -136,8 +136,10 @@ public:
         const std::string w = wildWord();
         t.push_back({"Welcome to Crazy Eights" + std::string(derf() ? ", played with Derf's Choice" : "") +
                          ". The aim is to be the first to get rid of all your cards. Everyone else then scores "
-                         "penalty points for the cards they still hold: 50 for a" + (derf() ? " Jack" : "n eight") +
-                         ", 10 for a picture card, and the number on the others (an Ace is 1).",
+                         "penalty points for the cards they still hold: " +
+                         (derf() ? "50 for a Jack, 40 for a Four, 20 for a Two, 10 for an Ace, Seven, Eight, King "
+                                   "or Queen, and the number on the others."
+                                 : "50 for an eight, 10 for a picture card, and the number on the others (an Ace is 1)."),
                      kPointNothing});
         t.push_back({"These are your cards. Only you can see them.", kZoneHand});
         t.push_back({"The other players sit around the table. You see how many cards they hold, not what they are.",
@@ -511,6 +513,18 @@ private:
     bool specials() const { return setup_.opt(kOptSpecial) != kEightsOnly; }
     bool derf() const { return setup_.opt(kOptSpecial) == kDerf; }
     int wild() const { return derf() ? kJack : kEight; }
+    // Penalty points for a card left in hand. Derf's Choice: Jacks 50, Fours
+    // 40, Twos 20, the other special cards (Ace, Seven, Eight) 10.
+    int points(Card c) const {
+        if (derf()) {
+            const int r = rankOf(c);
+            if (r == kJack) return 50;
+            if (r == 4) return 40;
+            if (r == 2) return 20;
+            if (r == kAce || r == 7 || r == kEight) return 10;
+        }
+        return penalty(c, wild());
+    }
     std::string wildWord() const { return derf() ? "Jack" : "eight"; }
     // Derf's Choice: cards that do something, which nobody may go out on.
     bool power(Card c) const {
@@ -595,7 +609,7 @@ private:
     int handPenalty(int s) const {
         if (!lastPenalty_.empty()) return lastPenalty_[static_cast<size_t>(s)];
         int p = 0;
-        for (Card c : hands_[static_cast<size_t>(s)]) p += penalty(c, wild());
+        for (Card c : hands_[static_cast<size_t>(s)]) p += points(c);
         return p;
     }
 
@@ -658,7 +672,7 @@ private:
         std::vector<int> pen(static_cast<size_t>(n));
         for (int s = 0; s < n; ++s) {
             int p = 0;
-            for (Card c : hands_[static_cast<size_t>(s)]) p += penalty(c, wild());
+            for (Card c : hands_[static_cast<size_t>(s)]) p += points(c);
             pen[static_cast<size_t>(s)] = p;
         }
         lastPenalty_ = pen;
@@ -705,7 +719,7 @@ private:
     int bestSuit(int seat, Card without) const {
         int count[4] = {};
         for (Card c : hands_[static_cast<size_t>(seat)])
-            if (c != without && rankOf(c) != wild()) count[suitOf(c) & 3] += 10 + penalty(c, wild());
+            if (c != without && rankOf(c) != wild()) count[suitOf(c) & 3] += 10 + points(c);
         int best = 0;
         for (int s = 1; s < 4; ++s)
             if (count[s] > count[best]) best = s;
@@ -737,7 +751,7 @@ private:
                 // Keep eights for when nothing else will do, or to go out.
                 sc = hand.size() <= 2 ? 500 : -400;
             } else {
-                sc = count[suitOf(c) & 3] * 20 + penalty(c, wild());
+                sc = count[suitOf(c) & 3] * 20 + points(c);
                 // Changing to a suit we hold more of is good.
                 if (suitOf(c) != suit_) sc += (count[suitOf(c) & 3] - count[suit_ & 3]) * 10;
                 const int r = rankOf(c);
@@ -814,7 +828,7 @@ private:
             return (sim.outSeat_ == seat ? 100 : 0) - mine * 4 + others / (seats() - 1);
         }
         int mine = 0;
-        for (Card c : sim.hands_[static_cast<size_t>(seat)]) mine += penalty(c, wild());
+        for (Card c : sim.hands_[static_cast<size_t>(seat)]) mine += points(c);
         return oneHand() ? -mine : -mine * 4;
     }
 
