@@ -161,7 +161,8 @@ public:
                          kZoneStock});
         if (derf())
             t.push_back({"Derf's Choice: an Ace turns the direction round, a Two makes the next player pick up two "
-                         "and a Four pick up four, unless they play a Two or Four on it (a Two only on a Two) - "
+                         "and a Four pick up four, unless they play a Two or Four on it (a Two only on a Two; a "
+                         "Four on a Four, or on a Two of its own suit) - "
                          "the cards add up. A Seven makes the next player miss a turn, and an Eight gives you "
                          "another go. You can't go out on any of these cards, or on a Jack.",
                          kPointNothing});
@@ -188,7 +189,8 @@ public:
         std::string t;
         if (pendingDraw_ > 0 && derf())
             return std::string("A ") + (rankOf(top) == 2 ? "Two" : "Four") + " was played on you: play " +
-                   (rankOf(top) == 2 ? "a Two or a Four" : "a Four") + " to pass it on (the cards add up), or press "
+                   (rankOf(top) == 2 ? "a Two, or a Four of the same suit," : "a Four") +
+                   " to pass it on (the cards add up), or press "
                    "Draw " + std::to_string(pendingDraw_) + " to pick them up.";
         if (pendingDraw_ > 0)
             return "A Two was played on you: play a Two of your own to pass the penalty on (it grows by two), or "
@@ -307,7 +309,7 @@ public:
                     sc.prompt = "Choose the suit for your " + wildWord() + ".";
                     for (int s = 0; s < 4; ++s) sc.buttons.push_back({kBtnSuit + s, suitName(s)});
                 } else if (pendingDraw_ > 0) {
-                    sc.prompt = derf() ? std::string("Play ") + (rankOf(discard_.back()) == 2 ? "a Two or a Four" : "a Four") +
+                    sc.prompt = derf() ? std::string("Play ") + (rankOf(discard_.back()) == 2 ? "a Two, or a Four of its suit" : "a Four") +
                                              ", or pick up " + std::to_string(pendingDraw_) + " cards."
                                        : "Play a Two, or draw " + std::to_string(pendingDraw_) + " cards.";
                 } else if (justDrew_ && drawRule() == kDrawThenPlay) {
@@ -439,7 +441,7 @@ protected:
                 if (step == 0) note(seatName(a.seat) + " has another go.");
                 if (r == 7) note(seatName(seatAfter(turn_, 1)) + " misses a turn.");
                 if (pendingDraw_ > 0) note(seatName(seatAfter(turn_, 1)) + " must play a " +
-                                           (r == 2 ? "Two or a Four" : "Four") + ", or pick up " +
+                                           (r == 2 ? "Two or the Four of " + std::string(suitName(suitOf(c) & 3)) : "Four") + ", or pick up " +
                                            std::to_string(pendingDraw_) + ".");
             } else if (specials()) {
                 if (r == kQueen) step = 2;
@@ -554,8 +556,13 @@ private:
     // May this card go on the discard pile now (ignoring a drawn-card limit)?
     bool fits(Card c) const {
         if (pendingDraw_ > 0) {
-            // Derf's Choice: a Two goes on a Two; a Four on a Two or a Four.
-            if (derf()) return rankOf(c) == 4 || (rankOf(c) == 2 && rankOf(discard_.back()) == 2);
+            // Derf's Choice: a Two goes on a Two; a Four on a Four, or on a Two
+            // of its own suit.
+            if (derf()) {
+                const Card top = discard_.back();
+                if (rankOf(top) == 2) return rankOf(c) == 2 || (rankOf(c) == 4 && suitOf(c) == suitOf(top));
+                return rankOf(c) == 4;
+            }
             return rankOf(c) == 2;
         }
         if (rankOf(c) == wild()) return true;

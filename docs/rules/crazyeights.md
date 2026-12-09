@@ -88,12 +88,13 @@ applies, except:
   and Queen 10; the other cards their number.
 - **Ace:** the direction of play reverses. With two players, you have
   another go.
-- **Two:** the next player picks up two cards, unless they play a Two or a
-  Four on it.
+- **Two:** the next player picks up two cards, unless they play another
+  Two on it, or a Four of the same suit.
 - **Four:** the next player picks up four cards, unless they play a Four on
   it (a Two may not be played on a Four).
 - **Pick-ups add up:** each Two or Four played on another adds to the total
-  for the player who finally can't answer, so 2, 2, 4 makes 8, and four
+  for the player who finally can't answer, so 2, 2, 4 (the Four matching the
+  last Two's suit) makes 8, and four
   Fours in a row make 16. Picking up ends that player's turn; the next
   player then plays on the top card as usual.
 - **Seven:** the next player misses a turn.

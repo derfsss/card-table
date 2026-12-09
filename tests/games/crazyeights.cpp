@@ -78,22 +78,24 @@ void derfTests(const GameInfo& g) {
     CHECK(m->waitingOn() == std::vector<int>{2});
     CHECK(m->log().back().text == "Play changes direction: it now goes left.");
 
-    // Twos and Fours: a Two goes on a Two, a Four on a Two or a Four; the
-    // cards add up: 2 + 2 + 4 + 4 = 12 for D, who can't answer.
+    // Twos and Fours: a Two goes on a Two, a Four on a Four or on a Two of
+    // its own suit; the cards add up: 2 + 2 + 4 = 8 for D, who can't answer.
     Position t;
     t.hands = {{C(2, kHearts), C(9, kClubs)},
                {C(2, kClubs), C(4, kDiamonds), C(9, kDiamonds)},
-               {C(4, kSpades), C(2, kSpades), C(9, kSpades)},
+               {C(4, kSpades), C(4, kClubs), C(2, kSpades), C(9, kSpades)},
                {C(kKing, kHearts), C(9, kHearts)}};
     t.pile = {C(5, kHearts)};
     for (int i = 0; i < 20; ++i) t.stock.push_back(C(3 + i % 10, i % 4));
     m = shedding::crazyEightsAt(s, t);
     CHECK(m->apply({kPlay, 0, {C(2, kHearts)}}));
     CHECK(m->isLegal({kPlay, 1, {C(2, kClubs)}}));
-    CHECK(m->isLegal({kPlay, 1, {C(4, kDiamonds)}}));
+    CHECK(!m->isLegal({kPlay, 1, {C(4, kDiamonds)}})); // a Four on a Two must match its suit
     CHECK(!m->isLegal({kPlay, 1, {C(9, kDiamonds)}}));
     CHECK(m->apply({kPlay, 1, {C(2, kClubs)}}));
-    CHECK(m->apply({kPlay, 2, {C(4, kSpades)}}));
+    CHECK(!m->isLegal({kPlay, 2, {C(4, kSpades)}}));
+    CHECK(m->isLegal({kPlay, 2, {C(2, kSpades)}}));
+    CHECK(m->apply({kPlay, 2, {C(4, kClubs)}}));
     // On a Four, a Two may not be played.
     CHECK(!m->isLegal({kPlay, 3, {C(kKing, kHearts)}}));
     CHECK(m->legalActions(3).size() == 1); // only picking up 8
