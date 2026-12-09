@@ -119,7 +119,8 @@ Card choosePlay(const PlayView& v, int want, int level, tabletop::Rng& rng) {
     for (Card c : L) (wouldWin(t, v.seat, c, r) ? winners : unders).push_back(c);
 
     if (level <= 1) {
-        if (t.empty()) return L[static_cast<size_t>(rng.below(static_cast<int>(L.size())))];
+        // A beginner: often just plays any card it may.
+        if (t.empty() || rng.below(5) < 2) return L[static_cast<size_t>(rng.below(static_cast<int>(L.size())))];
         if (want > 0) return winners.empty() ? lowestOf(L, r) : highestOf(winners, r);
         return lowestOf(L, r);
     }

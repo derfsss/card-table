@@ -64,6 +64,12 @@ protected:
     // seat's known voids: a hidden card goes only where it could be.
     void shuffleHidden(std::vector<std::vector<Card*>>& slots, const TrickRules& r, tabletop::Rng& rng) const;
 
+    // Tricks each seat has won in the whole game, and standings for a
+    // partnership game (seats s and s+2): the winning side first, and
+    // within each side the partner who won more tricks first.
+    std::vector<int> gameTricks_ = std::vector<int>(kMaxSeats, 0);
+    std::vector<int> teamStandings(int winner) const;
+
     // A list for log lines: "the Ace of Spades, the 2 of Hearts and ..."
     static std::string listCards(const std::vector<Card>& cs);
 };

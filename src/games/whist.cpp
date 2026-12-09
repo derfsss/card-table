@@ -62,7 +62,7 @@ public:
 
     std::vector<int> standings() const override {
         const int w = winningTeam();
-        return {w, w + 2, 1 - w, 3 - w};
+        return teamStandings(w);
     }
 
     std::string resultText() const override {
@@ -218,6 +218,7 @@ protected:
         }
         const int w = tricks::winner(trick_, rules());
         ++tricks_[w % 2];
+        ++gameTricks_[static_cast<size_t>(w)];
         note(seatName(w) + " wins the trick.");
         for (const Play& p : trick_) played_ |= tricks::bit(p.second);
         lastTrick_ = trick_;

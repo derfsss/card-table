@@ -116,6 +116,16 @@ void TrickMatch::shuffleHidden(std::vector<std::vector<Card*>>& slots, const Tri
     shuffleSlots(all, rng);
 }
 
+std::vector<int> TrickMatch::teamStandings(int winner) const {
+    std::vector<int> out;
+    for (int t : {winner, 1 - winner}) {
+        const int a = t, b = t + 2;
+        if (gameTricks_[static_cast<size_t>(b)] > gameTricks_[static_cast<size_t>(a)]) out.insert(out.end(), {b, a});
+        else out.insert(out.end(), {a, b});
+    }
+    return out;
+}
+
 std::string TrickMatch::suitWord(int suit) {
     switch (suit) {
     case kClubs: return "clubs";
