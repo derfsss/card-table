@@ -457,7 +457,7 @@ private:
     std::vector<int> choosePass(int seat, int level) const {
         auto hand = hands_[static_cast<size_t>(seat)];
         int count[4] = {};
-        for (Card c : hand) ++count[suitOf(c)];
+        for (Card c : hand) ++count[suitOf(c) & 3];
         auto danger = [&](Card c) {
             const int r = rankOf(c), su = suitOf(c);
             if (level <= 1) return r * 10 + su;
@@ -513,7 +513,7 @@ private:
             return *std::max_element(v.begin(), v.end(), [](Card a, Card b) { return rankOf(a) < rankOf(b); });
         };
         int count[4] = {};
-        for (Card c : hand) ++count[suitOf(c)];
+        for (Card c : hand) ++count[suitOf(c) & 3];
 
         if (trick_.empty()) {
             if (level <= 1) return lowest(legal);
@@ -524,7 +524,7 @@ private:
             Card best = legal[0];
             int bestScore = 1 << 30;
             for (Card c : legal) {
-                int sc = rankOf(c) * 10 + count[suitOf(c)];
+                int sc = rankOf(c) * 10 + count[suitOf(c) & 3];
                 if (suitOf(c) == kHearts) sc += 30;
                 if (suitOf(c) == kSpades && !highSpade && queenOut(seat) && rankOf(c) < kQueen) sc -= 40;
                 if (suitOf(c) == kSpades && highSpade) sc += 60;
@@ -564,7 +564,7 @@ private:
         Card best = legal[0];
         int bestScore = -1;
         for (Card c : legal) {
-            const int sc = rankOf(c) * 10 + (10 - std::min(count[suitOf(c)], 10)); // high cards from short suits
+            const int sc = rankOf(c) * 10 + (10 - std::min(count[suitOf(c) & 3], 10)); // high cards from short suits
             if (sc > bestScore) best = c, bestScore = sc;
         }
         return best;
