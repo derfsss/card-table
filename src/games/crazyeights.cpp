@@ -48,6 +48,7 @@ public:
         suit_ = p.suit >= 0 ? p.suit : suitOf(discard_.back());
         turn_ = p.turn;
         phase_ = kPlaying;
+        voids_.assign(static_cast<size_t>(n), 0);
     }
 
     std::unique_ptr<Match> clone() const override { return std::make_unique<CrazyEights>(*this); }
@@ -120,6 +121,76 @@ public:
         if (!oneHand()) return seatName(w) + " wins with " + std::to_string(scores_[static_cast<size_t>(w)]) + " penalty points!";
         if (w == outSeat_) return seatName(w) + " goes out and wins!";
         return seatName(w) + " wins with the fewest penalty points!";
+    }
+
+    // ---- Tutorial -----------------------------------------------------------
+
+    std::vector<TutorialNote> tutorialTour(int viewer) const override {
+        const int n = seats();
+        std::vector<TutorialNote> t;
+        t.push_back({"Welcome to Crazy Eights. The aim is to be the first to get rid of all your cards. Everyone "
+                     "else then scores penalty points for the cards they still hold: 50 for an eight, 10 for a "
+                     "picture card, and the number on the others (an Ace is 1).",
+                     kPointNothing});
+        t.push_back({"These are your cards. Only you can see them.", kZoneHand});
+        t.push_back({"The other players sit around the table. You see how many cards they hold, not what they are.",
+                     kZoneOpponent + (viewer + 1) % n});
+        t.push_back({"This is the discard pile. On your turn you play one card on it that matches the top card's "
+                     "SUIT or its RANK: on the 7 of Hearts you may play any heart, or any 7.",
+                     kZoneDiscard});
+        t.push_back({"Eights are wild: you may play an eight on anything, and then you name the suit the next "
+                     "player must play. Save them for when you are stuck!",
+                     kZoneHand});
+        t.push_back({"This is the stock. Instead of playing, you may draw one card from it (click it or press "
+                     "Draw); that ends your turn.",
+                     kZoneStock});
+        if (specials())
+            t.push_back({"Special cards are on: a Queen makes the next player miss a turn, an Ace turns the "
+                         "direction round, and a Two makes the next player draw two unless they play a Two.",
+                         kPointNothing});
+        t.push_back({"The suit to follow and the state of the game are here.", kPointSidebar});
+        t.push_back({"Every move is written here, newest at the bottom.", kPointLog});
+        t.push_back({"This line always says what to do now. Rules shows the full rules at any time.", kPointPrompt});
+        return t;
+    }
+
+    std::string tutorialHelp(int seat) const override {
+        if (phase_ == kOver) return resultText();
+        if (phase_ == kNominating)
+            return "The first card turned up was an eight. You dealt, so you name the suit the first player must "
+                   "play. Pick the suit you hold most of: press its button.";
+        if (seat != turn_) return "Waiting for " + seatName(turn_) + ".";
+        const Card top = discard_.back();
+        const auto can = playable(seat);
+        const auto& hand = hands_[static_cast<size_t>(seat)];
+        std::string t;
+        if (pendingDraw_ > 0)
+            return "A Two was played on you: play a Two of your own to pass the penalty on (it grows by two), or "
+                   "press Draw " + std::to_string(pendingDraw_) + " to take the cards. Eights don't help here.";
+        if (justDrew_)
+            return "You drew the " + cardName(hand.back()) + " and it fits, so you may play it now (click it), or "
+                   "press Pass to keep it.";
+        if (rankOf(top) == kEight)
+            t = "The top card is an eight and its player named " + std::string(suitName(suit_)) +
+                ", so you must play a card of that suit - or another eight. ";
+        else
+            t = "The top card is the " + cardName(top) + ". You may play any " +
+                std::string(suitName(suitOf(top) & 3)) + " card or any " + shedding::rankWord(rankOf(top)) +
+                ", or an eight on anything. ";
+        if (can.empty()) {
+            t += "You have nothing that fits (the greyed cards don't), so ";
+            t += mayDraw(seat) ? "draw a card from the stock." : "you must pass.";
+            return t;
+        }
+        t += "The cards you may play are bright; click one to play it.";
+        bool eight = false;
+        for (Card c : can) eight = eight || rankOf(c) == kEight;
+        if (eight)
+            t += " After clicking an eight, press the button of the suit you want next: the suit you hold most of "
+                 "is usually best. Keep eights for when nothing else fits - they cost 50 if you are caught with one.";
+        if (drawRule() == kDrawAnyTime && mayDraw(seat)) t += " You may also draw instead, but that adds a card.";
+        if (hand.size() == 2) t += " Play well: one more card after this and you are out!";
+        return t;
     }
 
     // ---- Computer players ---------------------------------------------------
@@ -300,6 +371,7 @@ protected:
             removeCards(hand, {c});
             discard_.push_back(c);
             justDrew_ = false;
+            if (suitOf(c) >= 0) voids_[static_cast<size_t>(a.seat)] &= ~(1 << (suitOf(c) & 3));
             passesInRow_ = 0;
             if (rankOf(c) == kEight) {
                 suit_ = a.args[1];
@@ -335,6 +407,8 @@ protected:
                 return;
             }
             refill();
+            // Public inference: someone who draws most likely had nothing of this suit.
+            voids_[static_cast<size_t>(a.seat)] |= 1 << (suit_ & 3);
             const Card c = take(a.seat);
             note(seatName(a.seat) + " draws a card.");
             note("You drew the " + cardName(c) + ".", a.seat);
@@ -379,6 +453,7 @@ private:
     std::vector<std::vector<Card>> hands_;
     std::vector<Card> stock_, discard_; // top is last
     std::vector<int> scores_, lastPenalty_;
+    std::vector<int> voids_; // per seat: suits it drew on (bit per suit), public
     Phase phase_ = kPlaying;
     int handNo_ = 0, dealer_ = 0, turn_ = 0, suit_ = 0, dir_ = 1, pendingDraw_ = 0, passesInRow_ = 0, outSeat_ = -1;
     bool justDrew_ = false; // kDrawThenPlay: the last card in the hand was just drawn and may be played
@@ -480,6 +555,7 @@ private:
         deck.pop_back();
         stock_ = deck;
         lastPenalty_.clear();
+        voids_.assign(static_cast<size_t>(n), 0);
         outSeat_ = -1;
         dir_ = 1;
         pendingDraw_ = 0;
@@ -608,6 +684,30 @@ private:
         return {kPlay, seat, {best}};
     }
 
+    // After hideFrom: move cards of the suits a player drew on out of their
+    // hand, swapping with the stock or with players not known to lack them.
+    void fitVoids(int seat, tabletop::Rng& rng) {
+        const int n = seats();
+        for (int o = 0; o < n; ++o) {
+            const int mask = voids_[static_cast<size_t>(o)];
+            if (o == seat || mask == 0) continue;
+            for (Card& c : hands_[static_cast<size_t>(o)]) {
+                if (rankOf(c) == kEight || !(mask >> (suitOf(c) & 3) & 1)) continue;
+                std::vector<Card*> swaps;
+                for (Card& x : stock_)
+                    if (rankOf(x) == kEight || !(mask >> (suitOf(x) & 3) & 1)) swaps.push_back(&x);
+                for (int u = 0; u < n; ++u) {
+                    if (u == seat || u == o) continue;
+                    for (Card& x : hands_[static_cast<size_t>(u)])
+                        if (!(mask >> (suitOf(x) & 3) & 1) && !(voids_[static_cast<size_t>(u)] >> (suitOf(c) & 3) & 1))
+                            swaps.push_back(&x);
+                }
+                if (swaps.empty()) continue;
+                std::swap(c, *swaps[static_cast<size_t>(rng.below(static_cast<int>(swaps.size())))]);
+            }
+        }
+    }
+
     void step(const Action& a) {
         if (isLegal(a)) doApply(a);
     }
@@ -629,11 +729,12 @@ private:
             int others = 0;
             for (int s = 0; s < seats(); ++s)
                 if (s != seat) others += sim.lastPenalty_[static_cast<size_t>(s)];
-            return (sim.outSeat_ == seat ? 400 : 0) - mine * 4 + others / (seats() - 1);
+            if (oneHand()) return (sim.outSeat_ == seat ? 1000 : 0) - mine;
+            return (sim.outSeat_ == seat ? 100 : 0) - mine * 4 + others / (seats() - 1);
         }
         int mine = 0;
         for (Card c : sim.hands_[static_cast<size_t>(seat)]) mine += penalty(c);
-        return -mine * 4;
+        return oneHand() ? -mine : -mine * 4;
     }
 
     // The Expert: tries each choice against many guesses of the hidden cards.
@@ -658,6 +759,7 @@ private:
             for (int k = 0; k < sims; ++k) {
                 CrazyEights sim(base);
                 sim.hideFrom(seat, rng);
+                sim.fitVoids(seat, rng);
                 sim.step(a);
                 total += playout(sim, seat, rng);
             }
@@ -696,6 +798,7 @@ const GameInfo& crazyEightsInfo() {
              {"One hand", "To 100 penalty points", "To 200 penalty points"}, 0},
         },
         &create,
+        12, // you hold a suit match, a rank match and an eight
     };
     return info;
 }
