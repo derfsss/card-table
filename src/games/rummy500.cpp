@@ -509,11 +509,21 @@ public:
             return r;
         }
         if (p.zone == kZoneHand && p.kind == Pick::CardPick && p.index >= 0 && p.index < static_cast<int>(shown.size())) {
+            // Clicking the only selected card again discards it.
+            const Card c = shown[static_cast<size_t>(p.index)];
+            if (phase_ == kPlayPhase && chosen.size() == 1 && isSelected(sel, kZoneHand, p.index)) {
+                act({kDiscard, viewer, {c}});
+                if (r.act) return r;
+            }
             toggle(sel, p, shown.size());
             return r;
         }
         if (p.zone == kZStock) {
             act({kDraw, viewer, {}});
+            return r;
+        }
+        if (p.zone == kZDiscard && phase_ == kPlayPhase && chosen.size() == 1) {
+            act({kDiscard, viewer, {chosen[0]}});
             return r;
         }
         if (p.zone == kZDiscard && p.kind == Pick::CardPick && phase_ == kDrawPhase && p.index >= 0 &&

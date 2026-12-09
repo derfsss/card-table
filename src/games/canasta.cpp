@@ -314,7 +314,7 @@ public:
         addSide(sc, mySide, 345, 324, 1035 - 345, 494 - 324, kZMine, seats() == 4 ? "Your side's melds" : "Your melds");
         const float w = (1035 - 345) / static_cast<float>(others.size());
         for (size_t i = 0; i < others.size(); ++i)
-            addSide(sc, others[i], 345 + w * static_cast<float>(i), 150, w - 8, 300 - 150, i == 0 ? kZTheirs : -1,
+            addSide(sc, others[i], 345 + w * static_cast<float>(i), 150, w - 8, 300 - 150, kZTheirs + static_cast<int>(i),
                     sideName(others[i]) + "'s melds");
 
         if (seated) sc.zones.push_back(handZone(shownHand(me), nullptr, sel));
@@ -379,11 +379,21 @@ public:
             return r;
         }
         if (p.zone == kZoneHand && p.kind == Pick::CardPick && p.index >= 0 && p.index < static_cast<int>(shown.size())) {
+            // Clicking the only selected card again discards it.
+            const Card c = shown[static_cast<size_t>(p.index)];
+            if (phase_ == kPlayPhase && chosen.size() == 1 && isSelected(sel, kZoneHand, p.index)) {
+                act({kDiscard, viewer, {c}});
+                if (r.act) return r;
+            }
             toggle(sel, p, shown.size());
             return r;
         }
         if (p.zone == kZStock) {
             act({kDraw, viewer, {}});
+            return r;
+        }
+        if (p.zone == kZPile && phase_ == kPlayPhase && chosen.size() == 1) {
+            act({kDiscard, viewer, {chosen[0]}});
             return r;
         }
         if (p.zone == kZPile && phase_ == kDrawPhase && canTakeTop()) {
@@ -1320,7 +1330,7 @@ const GameInfo& canastaInfo() {
              {"One (two for 2 players)", "Two"}, 0},
         },
         &create,
-        1,
+        2, // you play first and can make your first meld after drawing
     };
     return info;
 }

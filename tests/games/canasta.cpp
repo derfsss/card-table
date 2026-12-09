@@ -205,6 +205,20 @@ void canastaTests() {
 
     // Level against level (RUMMY_DUEL=1): partnerships of the same level.
     rt::trace(g, {3, 1}, 5);
+    for (int n = 2; n <= 4; ++n)
+        for (int k = 1; k < 40; k += 2) rt::findMisses(g, n, 3000 + static_cast<std::uint64_t>(k) * 13 + static_cast<std::uint64_t>(n), k);
+    // Deals for the tutorial (RUMMY_SEEDS=1): seat 0 plays first and can make
+    // its first meld after drawing.
+    if (std::getenv("RUMMY_SEEDS"))
+        for (std::uint64_t seed = 1; seed < 300; ++seed) {
+            auto m = createMatch(testSetup(g, 4, seed));
+            if (m->waitingOn()[0] != 0 || !m->apply({kDraw, 0, {}})) continue;
+            for (const Action& a : m->legalActions(0))
+                if (a.type == kMeld) {
+                    std::printf("  canasta seed %llu\n", (unsigned long long)seed);
+                    break;
+                }
+        }
     rt::duel(g, {3, 1, 3, 1}, 2, 60);
     rt::duel(g, {3, 2, 3, 2}, 2, 60);
     rt::duel(g, {3, 1}, 2, 150);

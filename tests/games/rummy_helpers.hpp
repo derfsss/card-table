@@ -97,3 +97,60 @@ inline void trace(const GameInfo& g, const std::vector<int>& levels, std::uint64
 }
 
 } // namespace rt
+
+namespace rt {
+// The soak's random clicker, to find where it gets stuck (RUMMY_MISS=1).
+inline bool clickFor(const ct::Match& m, int seat, tabletop::Rng& rng, ct::Action& out) {
+    using namespace ct;
+    std::vector<Pick> sel;
+    for (int tries = 0; tries < 400; ++tries) {
+        const Scene sc = m.scene(seat, sel);
+        std::vector<Pick> options;
+        for (const Zone& z : sc.zones) {
+            for (int i = 0; i < static_cast<int>(z.cards.size()); ++i)
+                if (!z.cards[static_cast<size_t>(i)].dim) options.push_back({Pick::CardPick, z.id, i, -1});
+            if (z.target || z.cards.empty()) options.push_back({Pick::ZonePick, z.id, -1, -1});
+        }
+        for (const Button& b : sc.buttons)
+            if (b.enabled) {
+                options.push_back({Pick::ButtonPick, -1, -1, b.id});
+                if (!sel.empty()) options.push_back({Pick::ButtonPick, -1, -1, b.id});
+            }
+        if (options.empty()) return false;
+        const Pick p = options[static_cast<size_t>(rng.below(static_cast<int>(options.size())))];
+        const PickResult r = m.pick(seat, sel, p);
+        if (r.act) {
+            out = r.action;
+            return true;
+        }
+        if (tries % 50 == 49) sel.clear();
+    }
+    return false;
+}
+inline void findMisses(const ct::GameInfo& g, int n, std::uint64_t seed, int k, const std::vector<int>* opts = nullptr) {
+    using namespace ct;
+    if (!std::getenv("RUMMY_MISS")) return;
+    Setup s = testSetup(g, n, seed);
+    for (int i = 0; i < n; ++i) s.seats[static_cast<size_t>(i)].level = 1 + (k + i) % 3;
+    if (opts) s.options = *opts;
+    auto m = createMatch(s);
+    tabletop::Rng ai(seed * 31 + 7), clicks(seed * 17 + 3), hide(seed + 99);
+    int guard = 0;
+    while (!m->over() && ++guard < 30000) {
+        const auto w = m->waitingOn();
+        const int who = w[static_cast<size_t>(guard % static_cast<int>(w.size()))];
+        if (guard % 7 == 0)
+            for (int v = 0; v < n; ++v) m->hiddenCopy(v, hide);
+        Action a;
+        if (!(k % 2 == 1 && who == 0 && clickFor(*m, who, clicks, a))) {
+            if (k % 2 == 1 && who == 0) {
+                std::printf("MISS %s n=%d seed=%llu: %s\n", g.id.c_str(), n, (unsigned long long)seed, m->scene(0, {}).prompt.c_str());
+                for (const Action& l : m->legalActions(0)) std::printf("   legal %s\n", encodeAction(l).c_str());
+            }
+            auto h = m->hiddenCopy(who, hide);
+            a = h->aiAction(who, s.seats[static_cast<size_t>(who)].level, ai);
+        }
+        m->apply(a);
+    }
+}
+} // namespace rt
