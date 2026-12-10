@@ -165,14 +165,14 @@ public:
             if (level >= 3) {
                 std::vector<Action> cands;
                 for (int s = 0; s < 4; ++s) cands.push_back({kTrump, seat, {s}});
-                return searchBest(seat, cands, 12, rng);
+                return searchBest(seat, cands, 24, rng);
             }
             return {kTrump, seat, {chooseTrump(seat, level, rng)}};
         }
         if (phase_ != kPlaying) return {};
         const auto all = legalActions(seat);
         if (level >= 3 && all.size() > 1)
-            return searchBest(seat, all, std::max(8, 96 / static_cast<int>(all.size())), rng);
+            return searchBest(seat, all, std::max(16, 240 / static_cast<int>(all.size())), rng);
         return heuristic(seat, level, rng);
     }
 
