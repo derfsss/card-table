@@ -67,8 +67,8 @@ the order they went out, and the loser last.
 
 - Your hand is shown in the order you hold it, which is the order the next
   player sees face down. The card you just drew is highlighted.
-- **Drawing:** click any card in the hand of the player you draw from (it is
-  labelled "Draw from here").
+- **Drawing:** click any card in the hand of the player you draw from (their
+  name plate says "draw one"; the other hands are greyed).
 - The last pair put down is shown in the middle; the sidebar counts the
   pairs and lists who is safe.
 - Only you see, in the log, which card you drew and which card was taken

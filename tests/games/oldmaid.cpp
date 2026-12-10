@@ -110,6 +110,15 @@ void oldMaidTests() {
     if (bm)
         for (int k = 0; k < 3; ++k) CHECK(!hasCard(handOf(*bm, k), C(kJack, kClubs)));
 
+    // ---- Six players with Black Peter, colour pairs and the reversed rule ---------------
+    {
+        SoakStats st;
+        const std::vector<int> all = {1, 1, 1};
+        soakOne(g, 6, 801, 1, st, &all);
+        soakOne(g, 3, 802, 0, st, &all);
+        CHECK(st.games == 2 && st.unfinished == 0);
+    }
+
     // ---- Clicking a card in the giver's hand -----------------------------------
     auto km = family::oldMaidAt(s, p);
     std::vector<Pick> sel;

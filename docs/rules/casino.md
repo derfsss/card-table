@@ -90,6 +90,9 @@ another deal.
   when used to capture.
 - **No building for partner:** pagat lists it only as a variation; the
   builder must hold the capturing card themselves.
+- **Playing to 11:** pagat's 11-point game scores only the difference
+  between the sides each deal. Card Table's 11-point option is simply the
+  first to 11, scored as usual.
 - **Scoring ties** with three players or sides: "most cards" and "most
   spades" go to the side with strictly the most; a tie at the top scores
   nothing.

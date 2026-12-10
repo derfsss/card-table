@@ -178,15 +178,15 @@ public:
             else if (it != out_.end()) line2[static_cast<size_t>(s)] = "Safe";
             else line2[static_cast<size_t>(s)] = cardCount(k);
         }
-        addTable(sc, viewer, n, counts, line2, waitingOn());
         const int g = phase_ == kPlaying ? giver() : -1;
         const bool myTurn = seated && phase_ == kPlaying && viewer == turn_;
+        if (myTurn && g >= 0) line2[static_cast<size_t>(g)] += " - draw one";
+        addTable(sc, viewer, n, counts, line2, waitingOn());
         // Only the hand to draw from can be clicked.
         for (Zone& z : sc.zones)
             if (z.id >= kZoneOpponent && z.id < kZoneOpponent + kMaxSeats) {
                 const bool from = z.id - kZoneOpponent == g;
                 for (SceneCard& c : z.cards) c.dim = myTurn && !from;
-                if (from && myTurn) z.label = "Draw from here";
             }
 
         Zone pairs;

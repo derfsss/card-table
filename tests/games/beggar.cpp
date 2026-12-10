@@ -115,6 +115,15 @@ void beggarTests() {
     CHECK(lm->over());
     CHECK(pileCount(*lm, lm->standings()[0]) >= pileCount(*lm, lm->standings()[1]));
 
+    // The card limit with three and four players (the soak's option sweep uses two).
+    {
+        SoakStats st;
+        const std::vector<int> o1 = {1}, o2 = {2};
+        soakOne(g, 3, 601, 1, st, &o1);
+        soakOne(g, 4, 602, 0, st, &o2);
+        CHECK(st.games == 2 && st.unfinished == 0);
+    }
+
     // Clicking: the Turn button or your own pile.
     auto cm = family::beggarAt(s, p);
     std::vector<Pick> sel;

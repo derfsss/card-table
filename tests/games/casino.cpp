@@ -159,6 +159,17 @@ void casinoTests() {
     pr = cm->pick(0, sel, {Pick::ButtonPick, -1, -1, kBtnTake});
     CHECK(pr.act && pr.action.type == kCapture && pr.action.args.size() == 3);
 
+    // ---- Options with three and four players (the soak's option sweep uses two) ------
+    {
+        SoakStats st;
+        const std::vector<int> solo4 = {0, 0, 0, 1}, royal = {1, 0, 0, 0}, sweeps = {1, 1, 2, 0};
+        soakOne(g, 4, 701, 1, st, &solo4);
+        soakOne(g, 3, 702, 0, st, &royal);
+        soakOne(g, 4, 703, 1, st, &royal);
+        soakOne(g, 3, 704, 1, st, &sweeps);
+        CHECK(st.games == 4 && st.unfinished == 0);
+    }
+
     // ---- Computer players take the Big Casino when they can --------------------------
     tabletop::Rng rng(4);
     Position ai;

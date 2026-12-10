@@ -125,6 +125,15 @@ void warTests() {
     const auto st = bm->standings();
     CHECK(pileCount(*bm, st[0]) >= pileCount(*bm, st[1]));
 
+    // The options with three and four players (the soak's option sweep uses two).
+    {
+        SoakStats st;
+        const std::vector<std::vector<int>> optSets = {{1, 0, 0}, {0, 1, 0}, {1, 1, 2}};
+        for (size_t o = 0; o < optSets.size(); ++o)
+            for (int n = 3; n <= 4; ++n) soakOne(g, n, 500 + o * 10 + static_cast<std::uint64_t>(n), n, st, &optSets[o]);
+        CHECK(st.games == 6 && st.unfinished == 0);
+    }
+
     // Clicking: the Turn button or your own pile; only the owner sees its top card.
     auto cm = family::warAt(s, p);
     std::vector<Pick> sel;

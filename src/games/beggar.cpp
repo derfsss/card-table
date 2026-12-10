@@ -407,7 +407,7 @@ const GameInfo& beggarInfo() {
              {"Until one has all the cards", "Stop after 300 cards", "Stop after 600 cards", "Stop after 1200 cards"}, 0},
         },
         &create,
-        3,
+        17, // you win a pile after seven cards
     };
     return info;
 }

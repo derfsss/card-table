@@ -458,7 +458,8 @@ private:
         stopped_ = stopped;
         std::ostringstream sum;
         sum << "Game over";
-        if (stopped) sum << " after " << battles_ << (battles_ == 1 ? " battle" : " battles") << ": the most cards wins.";
+        if (!drawn_.empty()) sum << ": nobody can settle the war, so it is a draw.";
+        else if (stopped) sum << " after " << battles_ << (battles_ == 1 ? " battle" : " battles") << ": the most cards wins.";
         sum << "\n\n";
         for (int s : standings()) sum << seatName(s) << ":  " << (isOut(s) ? "out" : cardCount(held(s))) << "\n";
         sum << "\n" << resultText();
@@ -495,7 +496,7 @@ const GameInfo& warInfo() {
              {"Until one has all the cards", "Stop after 100 battles", "Stop after 250 battles", "Stop after 500 battles"}, 0},
         },
         &create,
-        2,
+        7, // the first war comes in the fourth battle
     };
     return info;
 }
