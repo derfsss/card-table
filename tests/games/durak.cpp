@@ -71,7 +71,7 @@ void durakTests() {
     CHECK(handSize(*m, 0) == 6 && handSize(*m, 2) == 6 && handSize(*m, 1) == 5);
     CHECK(m->waitingOn() == std::vector<int>{1});
     bool told = false;
-    for (const LogLine& l : m->log()) told = told || l.text == "The attack is beaten off. B attacks next.";
+    for (const LogLine& l : m->log()) told = told || l.text == "B attacks C next.";
     CHECK(told);
 
     // ---- Taking: the attackers may add more, then the defender picks up ---

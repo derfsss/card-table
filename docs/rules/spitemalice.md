@@ -64,6 +64,8 @@ draw.
   start of a turn, or after playing out their hand) and the stock is empty.
 - **A very long game** (more than 400 turns) is stopped and ends as if the
   stock had run out, so a game can't go on for ever.
+- **Who starts:** pagat compares the two pay-off cards without saying where a
+  King ranks; Card Table counts a King as the highest.
 - **Scoring for a series** (pagat suggests 5 points plus 1 for each card left
   in the loser's pay-off pile) is not kept: each game stands alone; the
   result says how many cards the loser had left.

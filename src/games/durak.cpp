@@ -614,7 +614,7 @@ private:
             next = -1; // the player left of the defender
         } else {
             discards_ += 2 * static_cast<int>(table_.size());
-            note("The attack is beaten off. " + seatName(def) + " attacks next.");
+            note("The attack is beaten off.");
             next = def;
         }
         table_.clear();
@@ -641,6 +641,7 @@ private:
             return;
         }
         if (next < 0 || hand(next).empty()) next = nextHolder(def);
+        note(seatName(next) + " attacks " + seatName(nextHolder(next)) + " next.");
         startBout(next);
     }
 

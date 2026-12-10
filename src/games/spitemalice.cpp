@@ -115,9 +115,11 @@ public:
                    seatName(1 - winner_) + "'s pay-off pile!";
         }
         const size_t a = payoff_[0].size(), b = payoff_[1].size();
-        if (!fewerWins() || a == b) return "A draw: the stock ran out.";
+        const std::string why = stopped_ ? "the game went on too long" : "the stock ran out";
+        if (!fewerWins() || a == b) return "A draw: " + why + ".";
         const int w = a < b ? 0 : 1;
-        return "The stock ran out: " + seatName(w) + " wins with fewer pay-off cards left.";
+        return std::string(stopped_ ? "The game went on too long: " : "The stock ran out: ") + seatName(w) +
+               " wins with fewer pay-off cards left.";
     }
 
     // ---- Tutorial -----------------------------------------------------------
@@ -165,7 +167,8 @@ public:
             t = "Your pay-off card is the " + cardName(top) + ". ";
             if (now) t += "It can be played to the centre right now - do it: click it, then the stack. ";
             else if (isKing(top)) t += "A King can't start a stack; it goes on any stack once one is started. ";
-            else t += "To play it, a stack must reach " + shedding::rankWord(val(top) == 1 ? kAce : val(top) - 1) +
+            else if (val(top) == 1) t += "An Ace starts a new stack, but there is no room for another stack until one is finished. ";
+            else t += "To play it, a stack must reach " + shedding::rankWord(val(top) - 1 == 1 ? kAce : val(top) - 1) +
                       " first: build up to it from your hand and discard tops, using Kings if you must. ";
         }
         std::string need;
@@ -374,7 +377,7 @@ protected:
             turn_ = 1 - s;
             ++turns_;
             if (turns_ > kTurnLimit) {
-                note("The game has gone on too long: it ends as if the stock had run out.");
+                stopped_ = true;
                 stockOut();
                 return;
             }
@@ -443,6 +446,7 @@ private:
     std::vector<Card> stock_;
     Phase phase_ = kPlaying;
     int turn_ = 0, turns_ = 0, winner_ = -1;
+    bool stopped_ = false; // ended by the turn limit
     Card lastCard_ = kNoCard;
     int lastStack_ = -1, lastSeat_ = -1, lastFrom_ = -1;
     bool quiet_ = false;
@@ -564,7 +568,7 @@ private:
 
     void stockOut() {
         phase_ = kOver;
-        note(stock_.empty() ? "The stock has run out." : "The game is stopped.");
+        note(stopped_ ? "The game has gone on too long and is stopped." : "The stock has run out.");
         note(resultText());
         endGame();
     }
