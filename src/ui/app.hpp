@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "cards/match.hpp"
+#include "ui/cardbacks.hpp"
 #include "tabletop/ui/app.hpp"
 #include "tabletop/ui/audio.hpp"
 #include "tabletop/ui/render.hpp"
@@ -35,6 +36,10 @@ struct Settings {
     int aiSpeed = 1;   // 0 slow, 1 normal, 2 fast, 3 instant (as in Pioneer)
     int summaries = 0; // end-of-hand summaries: 0 wait for Continue, 1 close by themselves
     std::string playerName = "Player";
+    // Cards: "blue", "red" or a picture's file name in cardbacks/, and how
+    // each picture fits (BackFit).
+    std::string back = "blue";
+    std::map<std::string, int> backFit;
     // Remembered, not shown in the window
     std::map<std::string, GamePrefs> games;
     std::string lastGame = "hearts";
@@ -92,8 +97,11 @@ public:
     // Rules text for the "How to play" panel (assets/rules/<id>.md).
     std::string rulesText(const std::string& gameId) const;
     std::string assetRoot;
+    std::string backsDir; // cardbacks/: the player's own card-back pictures
+    CardBacks backs;
 
 private:
+    void useBack(); // the chosen back, for drawCard
     void loadSettings();
     void loadGamePrefs(const std::string& id, const std::string& text);
     bool makeFolders(const std::string& root);
@@ -105,6 +113,9 @@ private:
     void drawOptions(const GameInfo& g, GamePrefs& p, float x, float y, float w, float h);
     void toggleFullscreen();
     void drawSettings();
+    void drawBackChooser(float x, float w, float top); // Settings, Cards
+    int backsFirst_ = -1; // the carousel's first card (-1: show the chosen one)
+    std::string backsError_; // why a clicked picture can't be used
     void applySettings(const Settings& before);
     std::string settingsKey(const Settings& s) const; // the window's fields, for "changed?"
 
@@ -131,6 +142,13 @@ private:
 // The "How to play" panel: draws the rules text, scrolled; false when closed.
 bool rulesPanel(tabletop::Renderer& gfx, const tabletop::Input& in, const std::string& title, const std::string& text,
                 float& scroll);
+
+// The card art's corner radius at a drawn width.
+float cardRadius(float w);
+// A rounded rectangle filled in pieces that don't overlap (card shadows).
+void fillRounded(tabletop::Renderer& g, float x, float y, float w, float h, float rad, tabletop::Color c);
+// A band of thickness t hugging the outside of a card's rounded outline.
+void cardRing(tabletop::Renderer& g, float x, float y, float w, float h, float t, tabletop::Color c);
 
 // Draws one card (face or back) at x, y with the given size.
 void drawCard(tabletop::Renderer& gfx, Card c, bool up, float x, float y, float w, float h, bool dim = false);

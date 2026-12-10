@@ -118,6 +118,10 @@ panel at the top left, and every move is written in the log at the bottom
 right. **Rules** shows the rules at any time, and **Menu** leaves the game
 (it is saved) or opens Settings.
 
+In the solitaire games you can also drag cards: press on a card, move it,
+and let go where it goes. Clicking the card, then clicking where it goes,
+works too.
+
 When two or more people play at one screen, a cover asks everyone else to
 look away before each person's turn.
 
@@ -144,15 +148,30 @@ against Beginner computer players and the standard rules:
 | Display | Full screen or window; vertical sync |
 | Sound | Effects volume |
 | Game | Computer speed (Slow, Normal, Fast, Instant); whether end-of-hand summaries wait for you; your name |
+| Cards | The card back: blue, red, or one of your own pictures |
 
 Changes take effect when you press **Apply**. At **Instant**, the computer
 players make all their moves at once until it is your turn.
+
+#### Your own card backs
+
+Put pictures in the `cardbacks` folder as PNG files, then choose them on the
+**Cards** tab (press **Look again** if Card Table is already running). Each
+picture gets the cream edge, rounded corners and gold frame of a real card
+back, and you choose how it fits:
+
+- **Fill** covers the back, trimming the picture's edges.
+- **Stretch** squeezes the whole picture to the card's shape.
+- **Whole picture** shows all of it, with plain bands at the sides or ends.
+
+A picture about 256 x 368 pixels, or larger in the same shape, looks best.
 
 ### Controls
 
 | Key or action | Effect |
 |---|---|
 | Left-click | Select or play a card, press a button |
+| Drag (solitaire) | Move cards to where you let go |
 | Right-click | Clear the cards you have selected |
 | Enter | Continue after a summary; Next in the tutorial |
 | Esc | Game menu; closes a window |
@@ -161,7 +180,7 @@ players make all their moves at once until it is your turn.
 
 ### The program folder, saves and settings
 
-The program folder holds only the program and its icon, with three folders
+The program folder holds only the program and its icon, with four folders
 beside them:
 
 ```
@@ -173,13 +192,14 @@ CardTable/
   saves/               one save for each game, e.g. hearts.sav
   settings/            cardtable.cfg (Settings), and one file for each
                        game's players and rules, e.g. hearts.cfg
+  cardbacks/           your own card-back pictures (PNG), and a readme
 ```
 
-The program creates `saves` and `settings` when it starts, if they are
-missing. Each game in progress is saved after every move, so every game can
+The program creates `saves`, `settings` and `cardbacks` when it starts, if
+they are missing. Each game in progress is saved after every move, so every game can
 have its own game waiting: choose it and press **Continue**. If the program
-folder can't be written to (for example, installed read-only on Linux), the
-two folders are made in the user's folder instead (`%APPDATA%\Card Table\`,
+folder can't be written to (for example, installed read-only on Linux), these
+folders are made in the user's folder instead (`%APPDATA%\Card Table\`,
 `~/.local/share/Card Table/` or `ENVARC:Card Table/`).
 
 Only one copy of Card Table runs at a time.

@@ -45,10 +45,74 @@ std::string asciiText(const std::string& s) {
     return out;
 }
 
+// The card art's corner radius (12 px on the 144-px-wide image) at a drawn width.
+float cardRadius(float w) { return 12.0f * w / 144.0f; }
+
+// Points along a quarter circle about (cx, cy), from angle a0 to a1 (radians).
+static void arc(std::vector<SDL_FPoint>& out, float cx, float cy, float rad, float a0, float a1, int steps = 6) {
+    for (int i = 0; i <= steps; ++i) {
+        const float a = a0 + (a1 - a0) * static_cast<float>(i) / static_cast<float>(steps);
+        out.push_back({cx + rad * SDL_cosf(a), cy + rad * SDL_sinf(a)});
+    }
+}
+
+// A rounded rectangle filled in pieces that don't overlap, so a see-through
+// colour stays even (card shadows).
+void fillRounded(tabletop::Renderer& g, float x, float y, float w, float h, float rad, Color c) {
+    rad = std::min(rad, std::min(w, h) / 2);
+    g.fillRect(x + rad, y, w - 2 * rad, h, c);
+    g.fillRect(x, y + rad, rad, h - 2 * rad, c);
+    g.fillRect(x + w - rad, y + rad, rad, h - 2 * rad, c);
+    const float pi = 3.14159265f;
+    const float cx[4] = {x + rad, x + w - rad, x + w - rad, x + rad};
+    const float cy[4] = {y + rad, y + rad, y + h - rad, y + h - rad};
+    for (int k = 0; k < 4; ++k) {
+        std::vector<SDL_FPoint> fan{{cx[k], cy[k]}};
+        arc(fan, cx[k], cy[k], rad, pi + static_cast<float>(k) * pi / 2, pi * 1.5f + static_cast<float>(k) * pi / 2);
+        g.polygon(fan, c);
+    }
+}
+
+// A band of thickness t hugging the outside of a card: its inner edge follows
+// the card's rounded outline exactly, so it never covers the card.
+void cardRing(tabletop::Renderer& g, float x, float y, float w, float h, float t, Color c) {
+    const float rad = cardRadius(w);
+    g.fillRect(x + rad, y - t, w - 2 * rad, t, c);
+    g.fillRect(x + rad, y + h, w - 2 * rad, t, c);
+    g.fillRect(x - t, y + rad, t, h - 2 * rad, c);
+    g.fillRect(x + w, y + rad, t, h - 2 * rad, c);
+    const float pi = 3.14159265f;
+    const float cx[4] = {x + rad, x + w - rad, x + w - rad, x + rad};
+    const float cy[4] = {y + rad, y + rad, y + h - rad, y + h - rad};
+    const int steps = 6;
+    for (int k = 0; k < 4; ++k) {
+        const float a0 = pi + static_cast<float>(k) * pi / 2;
+        for (int i = 0; i < steps; ++i) {
+            const float b0 = a0 + pi / 2 * static_cast<float>(i) / steps;
+            const float b1 = a0 + pi / 2 * static_cast<float>(i + 1) / steps;
+            g.polygon({{cx[k] + rad * SDL_cosf(b0), cy[k] + rad * SDL_sinf(b0)},
+                       {cx[k] + (rad + t) * SDL_cosf(b0), cy[k] + (rad + t) * SDL_sinf(b0)},
+                       {cx[k] + (rad + t) * SDL_cosf(b1), cy[k] + (rad + t) * SDL_sinf(b1)},
+                       {cx[k] + rad * SDL_cosf(b1), cy[k] + rad * SDL_sinf(b1)}},
+                      c);
+        }
+    }
+}
+
+// The chosen card back (App::useBack); the blue one when there is none.
+static SDL_Texture* gBack = nullptr;
+
 void drawCard(tabletop::Renderer& gfx, Card c, bool up, float x, float y, float w, float h, bool dim) {
     std::string name = "card_back";
     if (up) name = isJoker(c) ? "card_joker" : "card_" + std::to_string(c);
     const Color tint = dim ? Color{170, 170, 170} : Color{255, 255, 255};
+    if (!up && gBack) {
+        const SDL_FRect d{x, y, w, h};
+        SDL_SetTextureColorMod(gBack, tint.r, tint.g, tint.b);
+        SDL_SetTextureAlphaModFloat(gBack, 1.0f);
+        SDL_RenderTexture(gfx.sdl(), gBack, nullptr, &d);
+        return;
+    }
     if (gfx.tex(name)) {
         gfx.image(name, x, y, w, h, tint);
     } else {
@@ -178,6 +242,8 @@ bool App::init(SDL_Window* w, SDL_Renderer* r, const std::string& prefOverride) 
     gfx.theme.buttonEdge = {200, 220, 170};
     audio.init(assetRoot, {"sfx_click", "sfx_card", "sfx_shuffle", "sfx_turn", "sfx_win"});
     loadSettings();
+    backs.init(gfx, assetRoot, backsDir);
+    useBack();
     audio.setVolumes(0, settings.effects);
     if (settings.fullscreen) SDL_SetWindowFullscreen(window_, true);
     SDL_SetRenderVSync(r, settings.vsync ? 1 : 0);
@@ -203,6 +269,8 @@ bool App::writeText(const std::string& path, const std::string& text) const {
 bool App::makeFolders(const std::string& root) {
     savesDir = root + "saves/";
     settingsDir = root + "settings/";
+    backsDir = root + "cardbacks/";
+    SDL_CreateDirectory(backsDir.c_str()); // optional: card backs still work without it
     bool ok = SDL_CreateDirectory(savesDir.c_str()) && SDL_CreateDirectory(settingsDir.c_str());
     if (ok) {
         // Check it can really be written to.
@@ -265,6 +333,17 @@ void App::loadSettings() {
         else if (key == "fullscreen") ls >> settings.fullscreen;
         else if (key == "vsync") ls >> settings.vsync;
         else if (key == "summaries") ls >> settings.summaries;
+        else if (key == "back") {
+            std::getline(ls, settings.back);
+            if (!settings.back.empty() && settings.back[0] == ' ') settings.back.erase(0, 1);
+        } else if (key == "backfit") {
+            int fit = 0;
+            std::string file;
+            ls >> fit;
+            std::getline(ls, file);
+            if (!file.empty() && file[0] == ' ') file.erase(0, 1);
+            if (!file.empty()) settings.backFit[file] = std::clamp(fit, 0, 2);
+        }
         else if (key == "name") {
             std::getline(ls, settings.playerName);
             if (!settings.playerName.empty() && settings.playerName[0] == ' ') settings.playerName.erase(0, 1);
@@ -279,7 +358,9 @@ void App::saveSettings() {
     std::ostringstream o;
     o << "lastgame " << settings.lastGame << "\nspeed " << settings.aiSpeed << "\neffects " << settings.effects
       << "\nfullscreen " << (settings.fullscreen ? 1 : 0) << "\nvsync " << (settings.vsync ? 1 : 0)
-      << "\nsummaries " << settings.summaries << "\nname " << settings.playerName << "\n";
+      << "\nsummaries " << settings.summaries << "\nname " << settings.playerName << "\nback " << settings.back
+      << "\n";
+    for (const auto& [file, fit] : settings.backFit) o << "backfit " << fit << ' ' << file << '\n';
     writeText(settingsDir + "cardtable.cfg", o.str());
     // Each game's players and rule options in its own file.
     for (const auto& [id, p] : settings.games) {
@@ -330,18 +411,29 @@ void App::startTutorial(const GameInfo& g) {
 void App::openSettings() {
     edit_ = settings;
     settingsTab_ = 2; // Game: speed is what's changed most
+    backsFirst_ = -1;
+    backsError_.clear();
     showSettings_ = true;
 }
 
 std::string App::settingsKey(const Settings& s) const {
+    std::string fits;
+    for (const auto& [file, fit] : s.backFit) fits += std::to_string(fit) + file + "/";
     return std::to_string(s.fullscreen) + std::to_string(s.vsync) + "|" + std::to_string(s.effects) + "|" +
-           std::to_string(s.aiSpeed) + std::to_string(s.summaries) + "|" + s.playerName;
+           std::to_string(s.aiSpeed) + std::to_string(s.summaries) + "|" + s.playerName + "|" + s.back + "|" + fits;
+}
+
+void App::useBack() {
+    if (!backs.has(settings.back)) settings.back = "blue";
+    auto f = settings.backFit.find(settings.back);
+    gBack = backs.texture(settings.back, f == settings.backFit.end() ? kFitFill : f->second);
 }
 
 void App::applySettings(const Settings& before) {
     if (before.fullscreen != settings.fullscreen) SDL_SetWindowFullscreen(window_, settings.fullscreen);
     if (before.vsync != settings.vsync) SDL_SetRenderVSync(gfx.sdl(), settings.vsync ? 1 : 0);
     audio.setVolumes(0, settings.effects);
+    useBack();
     // The player's name goes on seat 0 of every game set up for one person.
     if (before.playerName != settings.playerName)
         for (auto& [id, p] : settings.games)
@@ -357,8 +449,8 @@ void App::drawSettings() {
     gfx.textCentered("Settings", x + w / 2, y + 10, kGold, Font::Big);
     gfx.textCentered("For every game. Each game's own rules are on its page in the game list.", x + w / 2, y + 44,
                      kDimText, Font::Small);
-    const char* tabs[] = {"Display", "Sound", "Game"};
-    for (int t = 0; t < 3; ++t)
+    const char* tabs[] = {"Display", "Sound", "Game", "Cards"};
+    for (int t = 0; t < 4; ++t)
         if (gfx.button(in, x + 30 + t * 150, y + 70, 140, 34, tabs[t], true, settingsTab_ == t, Font::Small))
             settingsTab_ = t;
     Settings& e = edit_;
@@ -389,6 +481,8 @@ void App::drawSettings() {
         if (gfx.button(in, cx + 268, ry, 34, 34, "+", v < 10, false, Font::Small)) ++v;
         gfx.text(v == 0 ? "off" : std::to_string(v * 10) + "%", cx + 314, ry + 8, kText, Font::Small);
         if (!audio.available()) gfx.text("(no sound device)", cx + 370, ry + 8, Color{255, 160, 130}, Font::Small);
+    } else if (settingsTab_ == 3) {
+        drawBackChooser(x, w, ry);
     } else {
         gfx.text("Computer speed", lx, ry + 7, kText, Font::Normal);
         for (int sp = 0; sp < 4; ++sp)
@@ -430,6 +524,8 @@ void App::drawSettings() {
             e.vsync = d.vsync;
         } else if (settingsTab_ == 1) {
             e.effects = d.effects;
+        } else if (settingsTab_ == 3) {
+            e.back = d.back;
         } else {
             e.aiSpeed = d.aiSpeed;
             e.summaries = d.summaries;
@@ -446,6 +542,8 @@ void App::drawSettings() {
         settings.aiSpeed = e.aiSpeed;
         settings.summaries = e.summaries;
         settings.playerName = e.playerName;
+        settings.back = e.back;
+        settings.backFit = e.backFit;
         applySettings(before);
     }
     if (gfx.button(in, x + w - 150, by, 130, 38, "Close") || (in.escape && editingName_ != 100)) {
@@ -455,6 +553,84 @@ void App::drawSettings() {
             SDL_StopTextInput(window_);
         }
     }
+}
+
+// Settings, Cards: the backs side by side at their real size (blue, red,
+// then the player's pictures), arrows when there are more than fit; and for
+// a picture, how it fills the back.
+void App::drawBackChooser(float x, float w, float top) {
+    Settings& e = edit_;
+    const auto& list = backs.entries();
+    const int n = static_cast<int>(list.size());
+    int chosen = 0;
+    for (int i = 0; i < n; ++i)
+        if (list[static_cast<size_t>(i)].id == e.back) chosen = i;
+    constexpr int kShown = 7;
+    constexpr float kGap = 16;
+    const int maxFirst = std::max(0, n - kShown);
+    if (backsFirst_ < 0) backsFirst_ = std::clamp(chosen - kShown / 2, 0, maxFirst);
+    const float rowW = kShown * kCardW + (kShown - 1) * kGap;
+    const float sx = x + (w - rowW) / 2;
+    if (gfx.button(in, x + 20, top + 33, 34, 34, "<", backsFirst_ > 0, false, Font::Small)) --backsFirst_;
+    if (gfx.button(in, x + w - 54, top + 33, 34, 34, ">", backsFirst_ < maxFirst, false, Font::Small)) ++backsFirst_;
+    if (in.wheel != 0 && in.in(sx, top, rowW, kCardH + 24))
+        backsFirst_ = std::clamp(backsFirst_ - (in.wheel > 0 ? 1 : -1), 0, maxFirst);
+    const int shown = std::min(kShown, n);
+    const float startX = sx + (rowW - (shown * kCardW + (shown - 1) * kGap)) / 2; // a short row is centred
+    for (int k = 0; k < shown; ++k) {
+        const int i = backsFirst_ + k;
+        if (i >= n) break;
+        const auto& b = list[static_cast<size_t>(i)];
+        const float cx = startX + static_cast<float>(k) * (kCardW + kGap);
+        auto f = e.backFit.find(b.id);
+        SDL_Texture* t = backs.texture(b.id, f == e.backFit.end() ? kFitFill : f->second);
+        fillRounded(gfx, cx + 2, top + 3, kCardW, kCardH, cardRadius(kCardW), Color{0, 0, 0, 60});
+        if (t) {
+            const SDL_FRect d{cx, top, kCardW, kCardH};
+            SDL_SetTextureColorMod(t, 255, 255, 255);
+            SDL_RenderTexture(gfx.sdl(), t, nullptr, &d);
+        } else {
+            gfx.panel(cx, top, kCardW, kCardH, Color{60, 30, 30}, Color{200, 120, 100});
+            gfx.textCentered("can't", cx + kCardW / 2, top + 34, kText, Font::Small);
+            gfx.textCentered("read", cx + kCardW / 2, top + 52, kText, Font::Small);
+        }
+        const bool hover = in.in(cx, top, kCardW, kCardH);
+        if (i == chosen) cardRing(gfx, cx, top, kCardW, kCardH, 3, kGold);
+        else if (hover) cardRing(gfx, cx, top, kCardW, kCardH, 2, Color{255, 255, 200, 230});
+        gfx.textCentered(b.name, cx + kCardW / 2, top + kCardH + 6, i == chosen ? kGold : kDimText, Font::Small);
+        if (hover && in.click) {
+            // An unreadable file only says why; it can't be chosen.
+            if (t) e.back = b.id;
+            backsError_ = t ? "" : backs.lastError;
+        }
+    }
+
+    const float lx = x + 40, cx = x + 250;
+    float ry = top + 140;
+    const bool picture = chosen < n && list[static_cast<size_t>(chosen)].picture;
+    if (picture) {
+        gfx.text("How it fits", lx, ry + 7, kText, Font::Normal);
+        auto f = e.backFit.find(e.back);
+        const int fit = f == e.backFit.end() ? kFitFill : f->second;
+        for (int k = 0; k < 3; ++k)
+            if (gfx.button(in, cx + static_cast<float>(k) * 150, ry, 140, 34, kFitNames[k], true, fit == k, Font::Small))
+                e.backFit[e.back] = k;
+    } else {
+        gfx.text("Your own pictures can be card backs too:", lx, ry + 8, kDimText, Font::Small);
+    }
+    ry += 50;
+    // Where the pictures go (the end of a long path).
+    std::string where = backsDir;
+    while (where.size() > 20 && gfx.textWidth("Put PNG pictures in " + where, Font::Small) > w - 230)
+        where = "..." + where.substr(4);
+    gfx.text("Put PNG pictures in " + where, lx, ry + 8, kDimText, Font::Small);
+    if (gfx.button(in, x + w - 170, ry, 140, 34, "Look again", true, false, Font::Small)) {
+        backs.scan();
+        backsFirst_ = -1;
+        backsError_.clear();
+        useBack(); // the textures were remade
+    }
+    if (!backsError_.empty()) gfx.text(backsError_, lx, ry + 30, Color{255, 170, 130}, Font::Small);
 }
 
 namespace {

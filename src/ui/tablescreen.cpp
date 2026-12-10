@@ -24,59 +24,6 @@ constexpr int kInstantBudget = 400; // computer moves per frame at Instant
 constexpr double kSummarySeconds = 4.0;
 constexpr float kDragStart = 6; // pixels the mouse moves before a press becomes a drag
 
-// The card art's corner radius (12 px on the 144-px-wide image) at a drawn width.
-float cardRadius(float w) { return 12.0f * w / 144.0f; }
-
-// Points along a quarter circle about (cx, cy), from angle a0 to a1 (radians).
-void arc(std::vector<SDL_FPoint>& out, float cx, float cy, float rad, float a0, float a1, int steps = 6) {
-    for (int i = 0; i <= steps; ++i) {
-        const float a = a0 + (a1 - a0) * static_cast<float>(i) / static_cast<float>(steps);
-        out.push_back({cx + rad * SDL_cosf(a), cy + rad * SDL_sinf(a)});
-    }
-}
-
-// A rounded rectangle filled in pieces that don't overlap, so a see-through
-// colour stays even (card shadows).
-void fillRounded(tabletop::Renderer& g, float x, float y, float w, float h, float rad, Color c) {
-    rad = std::min(rad, std::min(w, h) / 2);
-    g.fillRect(x + rad, y, w - 2 * rad, h, c);
-    g.fillRect(x, y + rad, rad, h - 2 * rad, c);
-    g.fillRect(x + w - rad, y + rad, rad, h - 2 * rad, c);
-    const float pi = 3.14159265f;
-    const float cx[4] = {x + rad, x + w - rad, x + w - rad, x + rad};
-    const float cy[4] = {y + rad, y + rad, y + h - rad, y + h - rad};
-    for (int k = 0; k < 4; ++k) {
-        std::vector<SDL_FPoint> fan{{cx[k], cy[k]}};
-        arc(fan, cx[k], cy[k], rad, pi + static_cast<float>(k) * pi / 2, pi * 1.5f + static_cast<float>(k) * pi / 2);
-        g.polygon(fan, c);
-    }
-}
-
-// A band of thickness t hugging the outside of a card: its inner edge follows
-// the card's rounded outline exactly, so it never covers the card.
-void cardRing(tabletop::Renderer& g, float x, float y, float w, float h, float t, Color c) {
-    const float rad = cardRadius(w);
-    g.fillRect(x + rad, y - t, w - 2 * rad, t, c);
-    g.fillRect(x + rad, y + h, w - 2 * rad, t, c);
-    g.fillRect(x - t, y + rad, t, h - 2 * rad, c);
-    g.fillRect(x + w, y + rad, t, h - 2 * rad, c);
-    const float pi = 3.14159265f;
-    const float cx[4] = {x + rad, x + w - rad, x + w - rad, x + rad};
-    const float cy[4] = {y + rad, y + rad, y + h - rad, y + h - rad};
-    const int steps = 6;
-    for (int k = 0; k < 4; ++k) {
-        const float a0 = pi + static_cast<float>(k) * pi / 2;
-        for (int i = 0; i < steps; ++i) {
-            const float b0 = a0 + pi / 2 * static_cast<float>(i) / steps;
-            const float b1 = a0 + pi / 2 * static_cast<float>(i + 1) / steps;
-            g.polygon({{cx[k] + rad * SDL_cosf(b0), cy[k] + rad * SDL_sinf(b0)},
-                       {cx[k] + (rad + t) * SDL_cosf(b0), cy[k] + (rad + t) * SDL_sinf(b0)},
-                       {cx[k] + (rad + t) * SDL_cosf(b1), cy[k] + (rad + t) * SDL_sinf(b1)},
-                       {cx[k] + rad * SDL_cosf(b1), cy[k] + rad * SDL_sinf(b1)}},
-                      c);
-        }
-    }
-}
 } // namespace
 
 TableScreen::TableScreen(App& app, std::unique_ptr<Match> m, bool tutorial)

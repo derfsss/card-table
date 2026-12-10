@@ -213,11 +213,16 @@ def joker(fonts):
     return down(big)
 
 
-def back():
+# Card back colours: the panel and its lattice of diamonds.
+BACKS = {"card_back": ((30, 64, 140, 255), (58, 98, 182, 255)),       # blue
+         "card_back_red": ((140, 28, 36, 255), (182, 56, 62, 255))}   # red
+
+
+def back(panel_col=BACKS["card_back"][0], lattice_col=BACKS["card_back"][1]):
     big = blank_card(fill=(250, 248, 240, 255))
     d = ImageDraw.Draw(big)
     x0, y0, x1, y1 = 8 * SS, 8 * SS, (W - 8) * SS, (H - 8) * SS
-    d.rounded_rectangle([x0, y0, x1, y1], radius=7 * SS, fill=(30, 64, 140, 255))
+    d.rounded_rectangle([x0, y0, x1, y1], radius=7 * SS, fill=panel_col)
     # A lattice of diamonds.
     step = 12 * SS
     for y in range(y0 - step, y1 + step, step):
@@ -225,7 +230,7 @@ def back():
             off = step // 2 if (y // step) % 2 else 0
             cx, cy = x + off, y
             d.polygon([(cx, cy - step // 3), (cx + step // 3, cy), (cx, cy + step // 3), (cx - step // 3, cy)],
-                      fill=(58, 98, 182, 255))
+                      fill=lattice_col)
     # Clip the lattice to the panel, then a gold frame.
     mask = Image.new("L", big.size, 0)
     ImageDraw.Draw(mask).rounded_rectangle([x0, y0, x1, y1], radius=7 * SS, fill=255)
@@ -316,8 +321,8 @@ def main():
             faces.append(img)
     j = joker(fonts)
     save(j, a.out, "card_joker")
-    b = back()
-    save(b, a.out, "card_back")
+    for name, (panel_col, lattice_col) in BACKS.items():
+        save(back(panel_col, lattice_col), a.out, name)
     save(table_bg(), a.out, "table")
     for s in range(4):
         save(suit_icon(s, fonts), a.out, "suit_%d" % s)
