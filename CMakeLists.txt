@@ -54,6 +54,12 @@ target_link_libraries(cardtablecore PUBLIC tabletop::core)
 # No fused multiply-add: any float scoring in computer players rounds the
 # same on x86 and PowerPC, so they make the same moves everywhere.
 target_compile_options(cardtablecore PRIVATE -Wall -Wextra -ffp-contract=off)
+# The games and the tests are always optimised, even in a Debug build: the
+# tests play thousands of games with searching computer players, many
+# times faster at -O2. Debug builds keep the standard library's range
+# checks (they found an out-of-range read the release build hid).
+set(CARDTABLE_FAST "$<$<CONFIG:Debug>:-O2>" "$<$<CONFIG:Debug>:-D_GLIBCXX_ASSERTIONS>")
+target_compile_options(cardtablecore PRIVATE ${CARDTABLE_FAST})
 
 # ---- Tests --------------------------------------------------------------------
 # Each game's rule checks are in tests/games/<id>.cpp (compiled straight into
@@ -61,8 +67,14 @@ target_compile_options(cardtablecore PRIVATE -Wall -Wextra -ffp-contract=off)
 file(GLOB CARDTABLE_GAME_TESTS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tests/games/*.cpp)
 add_executable(cardtabletests tests/core_tests.cpp tests/soak.cpp ${CARDTABLE_GAME_TESTS})
 target_link_libraries(cardtabletests PRIVATE cardtablecore)
+# The tests play the games on every processor at once (one thread on AmigaOS).
+if(NOT AMIGAOS4)
+  set(THREADS_PREFER_PTHREAD_FLAG ON)
+  find_package(Threads REQUIRED)
+  target_link_libraries(cardtabletests PRIVATE Threads::Threads)
+endif()
 target_include_directories(cardtabletests PRIVATE ${CMAKE_SOURCE_DIR})
-target_compile_options(cardtabletests PRIVATE -Wall -Wextra)
+target_compile_options(cardtabletests PRIVATE -Wall -Wextra ${CARDTABLE_FAST})
 if(NOT CMAKE_CROSSCOMPILING)
   enable_testing()
   add_test(NAME core COMMAND cardtabletests)

@@ -2,13 +2,32 @@
 // registered with REGISTER_GAME_TEST; core_tests.cpp runs them all, then
 // soaks every available game.
 #pragma once
+#include <atomic>
 #include <cstdio>
+#include <functional>
 #include <string>
 #include <vector>
 
 #include "cards/match.hpp"
 
-extern int g_fail;
+// Failed checks: the total over every thread, and (read as an int) this
+// thread's own count, so a test can compare before and after while other
+// games' tests run on other threads.
+struct FailCount {
+    std::atomic<int> total{0};
+    static int& mine() {
+        thread_local int n = 0;
+        return n;
+    }
+    FailCount& operator+=(int k) {
+        total += k;
+        mine() += k;
+        return *this;
+    }
+    FailCount& operator++() { return *this += 1; }
+    operator int() const { return mine(); }
+};
+extern FailCount g_fail;
 #define CHECK(c)                                                                                                       \
     do {                                                                                                               \
         if (!(c)) {                                                                                                    \
@@ -28,6 +47,13 @@ struct SoakStats {
 // Plays one game of `info` with n seats (computer players of mixed levels;
 // on odd k seat 0 is driven by the clicker), checking everything listed in
 // core_tests.cpp. opts: option choices (nullptr: the defaults).
+// Merges another part's counts into this one (soaks run in parts, in parallel).
+void mergeStats(SoakStats& into, const SoakStats& part);
+
+// Runs the jobs on a pool of threads (CT_JOBS sets how many; default: one
+// per processor; 1 on AmigaOS). Each job runs whole on one thread.
+void runJobs(const std::vector<std::function<void()>>& jobs);
+
 void soakOne(const GameInfo& info, int n, std::uint64_t seed, int k, SoakStats& st, const std::vector<int>* opts = nullptr);
 
 // A setup for tests: n seats named A, B, C..., all computer players at
@@ -41,7 +67,8 @@ using GameTestFn = void (*)();
 struct GameTestReg {
     GameTestReg(const char* name, GameTestFn fn);
 };
-void runGameTests();
+// The game-specific rule checks, in parallel; only: a game id (nullptr: all).
+void runGameTests(const char* only = nullptr);
 
 } // namespace ct
 

@@ -9,9 +9,14 @@
 //   buttons in the scene reaches legal actions;
 // - the game ends, and a save replays to the same state.
 // Run: cardtabletests [games-per-setup] [only-game-id]
+// The games are played on every processor at once (CT_JOBS=n to change).
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
+#if !defined(__amigaos4__)
+#include <mutex>
+#endif
 #include <set>
 #include <string>
 
@@ -21,7 +26,16 @@
 
 using namespace ct;
 
-int g_fail = 0;
+#if defined(__amigaos4__)
+struct TestMutex { // the tests run on one thread there
+    void lock() {}
+    void unlock() {}
+};
+#else
+using TestMutex = std::mutex;
+#endif
+
+FailCount g_fail;
 
 static void testCards() {
     CHECK(makeDeck().size() == 52);
@@ -45,27 +59,46 @@ static void testCards() {
     }
 }
 
+// Each game's soak is cut into parts (one per seat count, one per option,
+// the tutorial) that run in parallel; a game's line is printed when its last
+// part is done. The seeds are the same however the parts are run.
 static void soakAll(int perSetup, const char* only) {
+    struct GameRun {
+        const GameInfo* g = nullptr;
+        SoakStats st;
+        int partsLeft = 0;
+    };
+    std::vector<std::unique_ptr<GameRun>> runs;
+    TestMutex mu;
+    std::vector<std::function<void()>> jobs;
     for (const GameInfo* g : allGames()) {
         if (!g->create) {
             std::printf("%-14s not available yet\n", g->name.c_str());
             continue;
         }
         if (only && g->id != only) continue;
-        SoakStats st;
+        runs.push_back(std::make_unique<GameRun>());
+        GameRun* run = runs.back().get();
+        run->g = g;
+        std::vector<std::function<void(SoakStats&)>> parts;
         for (int n = g->minSeats; n <= g->maxSeats; ++n)
-            for (int k = 0; k < perSetup; ++k) soakOne(*g, n, 1000 + static_cast<std::uint64_t>(k) * 7919 + n, k, st);
+            parts.push_back([g, n, perSetup](SoakStats& st) {
+                for (int k = 0; k < perSetup; ++k) soakOne(*g, n, 1000 + static_cast<std::uint64_t>(k) * 7919 + n, k, st);
+            });
         // Every option set to each of its choices once, with the default seat count.
         for (size_t o = 0; o < g->options.size(); ++o)
-            for (int c = 0; c < static_cast<int>(g->options[o].choices.size()); ++c) {
-                std::vector<int> opts(g->options.size());
-                for (size_t i = 0; i < opts.size(); ++i) opts[i] = g->options[i].def;
-                opts[o] = c;
-                soakOne(*g, g->defSeats, 77 + o * 31 + static_cast<std::uint64_t>(c), static_cast<int>(o + c), st, &opts);
-            }
+            parts.push_back([g, o](SoakStats& st) {
+                for (int c = 0; c < static_cast<int>(g->options[o].choices.size()); ++c) {
+                    std::vector<int> opts(g->options.size());
+                    for (size_t i = 0; i < opts.size(); ++i) opts[i] = g->options[i].def;
+                    opts[o] = c;
+                    soakOne(*g, g->defSeats, 77 + o * 31 + static_cast<std::uint64_t>(c), static_cast<int>(o + c), st,
+                            &opts);
+                }
+            });
         // The tutorial's own game (you against Beginners, its chosen deal), and
         // the game must give its own tour and help, not the generic ones.
-        {
+        parts.push_back([g](SoakStats& st) {
             Setup t = testSetup(*g, g->defSeats, g->tutorialSeed);
             for (size_t i = 0; i < t.seats.size(); ++i) t.seats[i].level = 1;
             CHECK(g->tutorialOptions.empty() || g->tutorialOptions.size() == g->options.size());
@@ -76,9 +109,18 @@ static void soakAll(int perSetup, const char* only) {
                 std::printf("FAIL %s: no tutorial of its own (tutorialTour/tutorialHelp)\n", g->id.c_str());
                 ++g_fail;
             }
-        }
-        st.print(*g);
+        });
+        run->partsLeft = static_cast<int>(parts.size());
+        for (auto& part : parts)
+            jobs.push_back([run, part, &mu] {
+                SoakStats st;
+                part(st);
+                std::lock_guard<TestMutex> lock(mu);
+                mergeStats(run->st, st);
+                if (--run->partsLeft == 0) run->st.print(*run->g);
+            });
     }
+    runJobs(jobs);
 }
 
 int main(int argc, char** argv) {
@@ -86,10 +128,10 @@ int main(int argc, char** argv) {
     const int per = argc > 1 ? std::atoi(argv[1]) : 6;
     const char* only = argc > 2 ? argv[2] : nullptr;
     testCards();
-    runGameTests(); // game-specific rule checks (tests/game_tests.cpp)
+    runGameTests(only); // game-specific rule checks (tests/games/<id>.cpp)
     soakAll(per, only);
-    if (g_fail) {
-        std::printf("%d check(s) failed\n", g_fail);
+    if (g_fail.total) {
+        std::printf("%d check(s) failed\n", g_fail.total.load());
         return 1;
     }
     std::printf("all tests passed\n");

@@ -1,6 +1,10 @@
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
 #include <sstream>
+#if !defined(__amigaos4__)
+#include <thread>
+#endif
 
 #include "games/games.hpp"
 #include "tests/game_tests.hpp"
@@ -16,11 +20,47 @@ std::vector<std::pair<const char*, GameTestFn>>& registry() {
 
 GameTestReg::GameTestReg(const char* name, GameTestFn fn) { registry().push_back({name, fn}); }
 
-void runGameTests() {
+void runJobs(const std::vector<std::function<void()>>& jobs) {
+#if defined(__amigaos4__)
+    for (const auto& j : jobs) j();
+#else
+    int threads = static_cast<int>(std::thread::hardware_concurrency());
+    if (const char* e = std::getenv("CT_JOBS")) threads = std::atoi(e);
+    threads = std::clamp(threads, 1, 64);
+    std::atomic<size_t> next{0};
+    auto work = [&] {
+        for (size_t i; (i = next++) < jobs.size();) jobs[i]();
+    };
+    std::vector<std::thread> pool;
+    for (int t = 1; t < threads; ++t) pool.emplace_back(work);
+    work();
+    for (std::thread& t : pool) t.join();
+#endif
+}
+
+void runGameTests(const char* only) {
+    const GameInfo* g = only ? findGame(only) : nullptr;
+    std::vector<std::function<void()>> jobs;
     for (const auto& [name, fn] : registry()) {
-        const int before = g_fail;
-        fn();
-        std::printf("%-14s rule tests %s\n", name, g_fail == before ? "passed" : "FAILED");
+        if (g && g->name != name) continue;
+        jobs.push_back([name = name, fn = fn] {
+            const int before = g_fail;
+            fn();
+            std::printf("%-14s rule tests %s\n", name, g_fail == before ? "passed" : "FAILED");
+        });
+    }
+    runJobs(jobs);
+}
+
+void mergeStats(SoakStats& into, const SoakStats& part) {
+    into.games += part.games;
+    into.actions += part.actions;
+    into.clicked += part.clicked;
+    into.clickMisses += part.clickMisses;
+    into.unfinished += part.unfinished;
+    for (size_t l = 0; l < into.winsByLevel.size(); ++l) {
+        into.winsByLevel[l] += part.winsByLevel[l];
+        into.seatsByLevel[l] += part.seatsByLevel[l];
     }
 }
 
@@ -52,15 +92,21 @@ std::string sceneText(const Scene& sc) {
 }
 
 void SoakStats::print(const GameInfo& g) const {
-    std::printf("%-14s %4d games, %6.0f actions a game, clicker: %d actions, %d misses%s", g.name.c_str(), games,
-                games ? double(actions) / games : 0.0, clicked, clickMisses,
-                unfinished ? " UNFINISHED GAMES" : "");
+    // One printf for the whole line: other threads print too.
+    char line[400], part[40];
+    std::snprintf(line, sizeof line, "%-14s %4d games, %6.0f actions a game, clicker: %d actions, %d misses%s",
+                  g.name.c_str(), games, games ? double(actions) / games : 0.0, clicked, clickMisses,
+                  unfinished ? " UNFINISHED GAMES" : "");
+    std::string s = line;
     if (!g.solo) {
-        std::printf("; wins by level B/N/E: ");
-        for (int l = 1; l <= 3; ++l)
-            std::printf("%s%.0f%%", l > 1 ? "/" : "", seatsByLevel[l] ? 100.0 * winsByLevel[l] / seatsByLevel[l] : 0.0);
+        s += "; wins by level B/N/E: ";
+        for (int l = 1; l <= 3; ++l) {
+            std::snprintf(part, sizeof part, "%s%.0f%%", l > 1 ? "/" : "",
+                          seatsByLevel[l] ? 100.0 * winsByLevel[l] / seatsByLevel[l] : 0.0);
+            s += part;
+        }
     }
-    std::printf("\n");
+    std::printf("%s\n", s.c_str());
 }
 
 namespace {
