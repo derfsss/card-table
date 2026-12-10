@@ -18,6 +18,12 @@ licence.
   `assets/`. See `kit/assets/FONT-LICENSE.txt` (copied into the built
   `assets` folder) and
   <https://dejavu-fonts.github.io/License.html>.
+- **Colorful Poker Card Back** by jeffshee
+  (<https://opengameart.org/users/jeffshee>): the six ornate card backs,
+  `assets/card_back_ornate_*.qoi`, resized and given the cards' rounded
+  corners from the originals in `tools/art/backs/`. CC BY 3.0,
+  <https://creativecommons.org/licenses/by/3.0/>; from
+  <https://opengameart.org/content/colorful-poker-card-back>.
 
 ## Windows builds
 

@@ -18,14 +18,17 @@ const char* const kReadme =
     "Any size works; a picture about 256 x 368 pixels, or larger in the\n"
     "same shape, looks best. In Settings you can choose how it fits the\n"
     "card: Fill (covers the back, trimming the edges), Stretch (the whole\n"
-    "picture squeezed to the card's shape) or Whole picture (all of it,\n"
-    "with plain bands at the sides or ends).\n";
+    "picture squeezed to the card's shape), Whole picture (all of it,\n"
+    "with plain bands at the sides or ends) or Borderless (covers the whole\n"
+    "card to its rounded edge, without the cream edge and gold frame: best\n"
+    "for a picture that is already a card back).\n";
 
 // The panel inside the cream edge, in the 144 x 200 card art's pixels
 // (as tools/art/make_cards.py draws it).
 constexpr float kArtW = 144;
 constexpr float kPanelX0 = 8, kPanelY0 = 8, kPanelX1 = 136, kPanelY1 = 192, kPanelR = 7;
 constexpr float kInset = 5, kInsetR = 5;
+constexpr float kEdge = 2, kEdgeR = 10; // every card's thin grey edge (borderless pictures)
 const Uint8 kGoldR = 214, kGoldG = 180, kGoldB = 90;
 const Uint8 kBandR = 22, kBandG = 34, kBandB = 28; // around a whole picture
 
@@ -103,6 +106,8 @@ void CardBacks::init(tabletop::Renderer& gfx, const std::string& assetRoot, cons
 
 void CardBacks::scan() {
     entries_ = {{"blue", "Blue", false}, {"red", "Red", false}};
+    for (const char* c : {"black", "blue", "green", "orange", "purple", "red"})
+        entries_.push_back({std::string("ornate_") + c, std::string("Ornate ") + c, false});
     for (auto& [key, t] : made_) SDL_DestroyTexture(t);
     made_.clear();
     failed_.clear();
@@ -127,8 +132,9 @@ bool CardBacks::has(const std::string& id) const {
 SDL_Texture* CardBacks::texture(const std::string& id, int fit) {
     if (!gfx_) return nullptr;
     if (id == "red") return gfx_->tex("card_back_red");
+    if (id.rfind("ornate_", 0) == 0 && has(id)) return gfx_->tex("card_back_" + id);
     if (id == "blue" || id.empty() || !has(id)) return gfx_->tex("card_back");
-    fit = std::clamp(fit, 0, 2);
+    fit = std::clamp(fit, 0, kFitCount - 1);
     const std::string key = std::to_string(fit) + "|" + id;
     auto it = made_.find(key);
     if (it != made_.end()) return it->second;
@@ -165,7 +171,13 @@ SDL_Texture* CardBacks::makePicture(const std::string& file, int fit) {
     Picture pic{static_cast<const Uint8*>(rgba->pixels), rgba->w, rgba->h, rgba->pitch};
 
     const float k = static_cast<float>(baseW_) / kArtW; // art pixels per 144-wide unit
-    const float x0 = kPanelX0 * k, y0 = kPanelY0 * k, x1 = kPanelX1 * k, y1 = kPanelY1 * k, r = kPanelR * k;
+    // Framed: the panel inside the cream edge. Borderless: the whole card
+    // inside its thin grey edge.
+    const bool frame = fit != kFitBorderless;
+    const float x0 = (frame ? kPanelX0 : kEdge) * k, y0 = (frame ? kPanelY0 : kEdge) * k;
+    const float x1 = (frame ? kPanelX1 : kArtW - kEdge) * k;
+    const float y1 = (frame ? kPanelY1 : static_cast<float>(baseH_) / k - kEdge) * k;
+    const float r = (frame ? kPanelR : kEdgeR) * k;
     const float pw = x1 - x0, ph = y1 - y0;
     const float iw = static_cast<float>(pic.w), ih = static_cast<float>(pic.h);
     // Picture pixels per card pixel, and where the picture's corner sits.
@@ -174,7 +186,7 @@ SDL_Texture* CardBacks::makePicture(const std::string& file, int fit) {
         sx = pw / iw;
         sy = ph / ih;
     } else {
-        const float s = fit == kFitFill ? std::max(pw / iw, ph / ih) : std::min(pw / iw, ph / ih);
+        const float s = fit == kFitWhole ? std::min(pw / iw, ph / ih) : std::max(pw / iw, ph / ih);
         sx = sy = s;
         ox = (pw - iw * s) / 2;
         oy = (ph - ih * s) / 2;
@@ -196,7 +208,7 @@ SDL_Texture* CardBacks::makePicture(const std::string& file, int fit) {
             const float d2 = roundedDist(cx, cy, x0 + kInset * k, y0 + kInset * k, x1 - kInset * k, y1 - kInset * k,
                                          kInsetR * k);
             const float ring2 = cover(d2) - cover(d2 + 1 * k);
-            const float gold = std::clamp(ring1 + ring2, 0.0f, 1.0f);
+            const float gold = frame ? std::clamp(ring1 + ring2, 0.0f, 1.0f) : 0.0f;
             const float gc[3] = {kGoldR, kGoldG, kGoldB};
             std::uint8_t* o = &out[(static_cast<size_t>(y) * static_cast<size_t>(baseW_) + static_cast<size_t>(x)) * 4];
             for (int ch = 0; ch < 3; ++ch) {

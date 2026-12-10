@@ -342,7 +342,7 @@ void App::loadSettings() {
             ls >> fit;
             std::getline(ls, file);
             if (!file.empty() && file[0] == ' ') file.erase(0, 1);
-            if (!file.empty()) settings.backFit[file] = std::clamp(fit, 0, 2);
+            if (!file.empty()) settings.backFit[file] = std::clamp(fit, 0, kFitCount - 1);
         }
         else if (key == "name") {
             std::getline(ls, settings.playerName);
@@ -597,7 +597,15 @@ void App::drawBackChooser(float x, float w, float top) {
         const bool hover = in.in(cx, top, kCardW, kCardH);
         if (i == chosen) cardRing(gfx, cx, top, kCardW, kCardH, 3, kGold);
         else if (hover) cardRing(gfx, cx, top, kCardW, kCardH, 2, Color{255, 255, 200, 230});
-        gfx.textCentered(b.name, cx + kCardW / 2, top + kCardH + 6, i == chosen ? kGold : kDimText, Font::Small);
+        // A name wider than the card goes on two lines ("Ornate" / "green").
+        const Color nc = i == chosen ? kGold : kDimText;
+        const size_t space = b.name.rfind(' ');
+        if (gfx.textWidth(b.name, Font::Small) > kCardW + kGap - 6 && space != std::string::npos) {
+            gfx.textCentered(b.name.substr(0, space), cx + kCardW / 2, top + kCardH + 4, nc, Font::Small);
+            gfx.textCentered(b.name.substr(space + 1), cx + kCardW / 2, top + kCardH + 20, nc, Font::Small);
+        } else {
+            gfx.textCentered(b.name, cx + kCardW / 2, top + kCardH + 6, nc, Font::Small);
+        }
         if (hover && in.click) {
             // An unreadable file only says why; it can't be chosen.
             if (t) e.back = b.id;
@@ -606,14 +614,14 @@ void App::drawBackChooser(float x, float w, float top) {
     }
 
     const float lx = x + 40, cx = x + 250;
-    float ry = top + 140;
+    float ry = top + 146;
     const bool picture = chosen < n && list[static_cast<size_t>(chosen)].picture;
     if (picture) {
         gfx.text("How it fits", lx, ry + 7, kText, Font::Normal);
         auto f = e.backFit.find(e.back);
         const int fit = f == e.backFit.end() ? kFitFill : f->second;
-        for (int k = 0; k < 3; ++k)
-            if (gfx.button(in, cx + static_cast<float>(k) * 150, ry, 140, 34, kFitNames[k], true, fit == k, Font::Small))
+        for (int k = 0; k < kFitCount; ++k)
+            if (gfx.button(in, cx + static_cast<float>(k) * 118, ry, 112, 34, kFitNames[k], true, fit == k, Font::Small))
                 e.backFit[e.back] = k;
     } else {
         gfx.text("Your own pictures can be card backs too:", lx, ry + 8, kDimText, Font::Small);
