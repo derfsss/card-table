@@ -53,7 +53,7 @@ void omahaTests() {
             auto m = deal(s, {a, b}, board, 0);
             CHECK(m->apply({kRaise, 0, {1000}}));
             CHECK(m->apply({kCall, 1, {}}));
-            return std::string(m->pauseText());
+            return std::string(pauseAll(*m));
         };
         std::string t = showdown({C(kAce, kHearts), C(2, kClubs), C(2, kDiamonds), C(7, kSpades)},
                                  {C(kKing, kSpades), C(kKing, kClubs), C(4, kSpades), C(5, kDiamonds)},
@@ -111,7 +111,7 @@ void omahaTests() {
         CHECK(m->apply({kCheck, 1, {}}) && m->apply({kCheck, 0, {}}));
         CHECK(m->apply({kCheck, 1, {}}) && m->apply({kCheck, 0, {}}));
         // Equal hands share the pot of 160.
-        CHECK(m->pauseText().find("split the pot (160)") != std::string::npos);
+        CHECK(pauseAll(*m).find("split the pot (160)") != std::string::npos);
         CHECK(chipsOf(*m, 0) + chipsOf(*m, 1) == 2000 - 30);
     }
 

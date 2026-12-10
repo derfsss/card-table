@@ -156,6 +156,82 @@ int bestOmaha(const std::vector<Card>& hole, const std::vector<Card>& board) {
     return omahaValue(hole.data(), static_cast<int>(hole.size()), board.data(), static_cast<int>(board.size()));
 }
 
+int scoringCards(const std::vector<Card>& hole, const std::vector<Card>& board, bool omaha,
+                 const std::vector<int>& others, std::vector<Card>& lit, std::vector<Card>& rest) {
+    std::vector<Card> all = hole;
+    all.insert(all.end(), board.begin(), board.end());
+    const int n = static_cast<int>(all.size()), nh = static_cast<int>(hole.size());
+    // The best five (every card when there are five or fewer).
+    std::vector<int> best;
+    int v = -1;
+    if (n <= 5) {
+        for (int i = 0; i < n; ++i) best.push_back(i);
+        v = handValue(all.data(), n);
+    } else {
+        for (int mask = 0; mask < (1 << n); ++mask) {
+            if (__builtin_popcount(static_cast<unsigned>(mask)) != 5) continue;
+            if (omaha && __builtin_popcount(static_cast<unsigned>(mask & ((1 << nh) - 1))) != 2) continue;
+            Card cs[5];
+            std::vector<int> idx;
+            for (int i = 0; i < n; ++i)
+                if (mask & (1 << i)) {
+                    cs[idx.size()] = all[static_cast<size_t>(i)];
+                    idx.push_back(i);
+                }
+            const int hv = handValue(cs, 5);
+            if (hv > v) {
+                v = hv;
+                best = idx;
+            }
+        }
+        if (best.empty()) { // Omaha short of a board: the cards as they are
+            for (int i = 0; i < n; ++i) best.push_back(i);
+            v = handValue(all.data(), std::min(n, 8));
+        }
+    }
+    std::vector<Card> five;
+    for (int i : best) five.push_back(all[static_cast<size_t>(i)]);
+    // Sets of a rank first (bigger sets first), then by rank; a wheel's Ace last.
+    int count[15] = {0};
+    for (Card c : five) ++count[rankOf(c)];
+    const int cat = categoryOf(v);
+    const bool wheel = (cat == kStraight || cat == kStraightFlush) && rankAt(v, 0) == 5;
+    auto key = [&](Card c) { return wheel && rankOf(c) == kAce ? 1 : rankOf(c); };
+    std::stable_sort(five.begin(), five.end(), [&](Card a, Card b) {
+        if (count[rankOf(a)] != count[rankOf(b)]) return count[rankOf(a)] > count[rankOf(b)];
+        return key(a) > key(b);
+    });
+    // The cards that make the rank, then the tie-breakers after them (kickers).
+    int made = 5, ties = 0; // cards that make the rank; tie-breakers they fill
+    switch (cat) {
+    case kHigh: made = 1, ties = 1; break;
+    case kPair: made = 2, ties = 1; break;
+    case kTwoPair: made = 4, ties = 2; break;
+    case kTrips: made = 3, ties = 1; break;
+    case kQuads: made = 4, ties = 1; break;
+    default: break;
+    }
+    made = std::min(made, static_cast<int>(five.size()));
+    const int kickers = static_cast<int>(five.size()) - made;
+    // Kickers count when another shown hand is level up to them.
+    int need = 0;
+    for (int w : others) {
+        if (categoryOf(w) != cat) continue;
+        int i = 0;
+        while (i < 5 && rankAt(v, i) == rankAt(w, i)) ++i;
+        if (i >= ties) need = std::max(need, i - ties + 1);
+    }
+    need = std::min(need, kickers);
+    lit.assign(five.begin(), five.begin() + made + need);
+    rest.assign(five.begin() + made + need, five.end());
+    std::vector<Card> unused;
+    for (int i = 0; i < n; ++i)
+        if (std::find(best.begin(), best.end(), i) == best.end()) unused.push_back(all[static_cast<size_t>(i)]);
+    std::stable_sort(unused.begin(), unused.end(), [](Card a, Card b) { return rankOf(a) > rankOf(b); });
+    rest.insert(rest.end(), unused.begin(), unused.end());
+    return v;
+}
+
 int chenScore(Card a, Card b) {
     int ra = rankOf(a), rb = rankOf(b);
     if (ra < rb) std::swap(ra, rb);
@@ -567,19 +643,17 @@ void PokerMatch::winUncontested() {
 void PokerMatch::showdown() {
     const int n = seats();
     std::ostringstream sum;
-    sum << "Hand " << handNo_ << ": the showdown\n\n" << showdownHeader();
-    std::vector<int> value(static_cast<size_t>(n), -1);
+    std::vector<int> value(static_cast<size_t>(n), -1), order;
     // Hands are shown from the dealer's left.
     for (int i = 1; i <= n; ++i) {
         const int s = (button_ + i) % n;
         if (!inHand(s)) continue;
+        order.push_back(s);
         at(shown_, s) = 1;
         at(value, s) = showdownValue(s);
         const std::vector<Card> cs = shownCards(s);
         note(seatName(s) + " shows " + listCards(cs) + ": " + handName(at(value, s)) + ".");
-        sum << seatName(s) << ": " << summaryCards(cs) << " - " << handName(at(value, s)) << "\n";
     }
-    sum << "\n";
     const auto pots = sidePots();
     std::string result;
     for (size_t pi = 0; pi < pots.size(); ++pi) {
@@ -616,10 +690,24 @@ void PokerMatch::showdown() {
         if (result.empty()) result = names + (win.size() == 1 ? " won " : " split ") + std::to_string(amount);
     }
     lastResult_ = result;
-    endHand(sum);
+    // The box shows each hand's cards: the ones that score first and lit.
+    std::vector<PauseRow> rows;
+    if (!quiet_)
+        for (int s : order) {
+            std::vector<int> others;
+            for (int o : order)
+                if (o != s) others.push_back(at(value, o));
+            PauseRow r;
+            r.name = seatName(s);
+            scoringCards(shownCards(s), board_, omahaRule(), others, r.lit, r.rest);
+            r.text = handName(at(value, s));
+            r.win = at(winners_, s) != 0;
+            rows.push_back(std::move(r));
+        }
+    endHand(sum, "Hand " + std::to_string(handNo_) + ": the showdown", std::move(rows));
 }
 
-void PokerMatch::endHand(std::ostringstream& sum) {
+void PokerMatch::endHand(std::ostringstream& sum, const std::string& head, std::vector<PauseRow> rows) {
     const int n = seats();
     sum << "\n";
     for (int s = 0; s < n; ++s) {
@@ -643,10 +731,12 @@ void PokerMatch::endHand(std::ostringstream& sum) {
         phase_ = kOver; // a simulation stops at the end of the hand
         return;
     }
+    holdTable(); // the box shows over this hand, not the next one
     newHand();
     if (phase_ == kOver) sum << "\n" << resultText();
     else sum << nextHandNote();
-    pause(sum.str());
+    if (rows.empty()) pause(sum.str());
+    else pause(head, std::move(rows), sum.str());
 }
 
 // ---- Screen helpers -----------------------------------------------------------------

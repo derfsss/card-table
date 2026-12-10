@@ -114,8 +114,10 @@ void studTests() {
         auto m = poker::studAt(s, p);
         CHECK(m->waitingOn() == std::vector<int>{1}); // the King showing is lower than the Ace
         checkDown(*m);
-        const std::string t = m->pauseText();
-        CHECK(t.find("Shared card: 9 of Hearts") != std::string::npos);
+        const std::string t = pauseAll(*m);
+        // The shared card is in every row; four Aces need no kicker against four Kings.
+        CHECK(t.find("A: [AS AH AD AC] 9H 3S 2S - four Aces *") != std::string::npos);
+        CHECK(t.find("B: [KS KH KD KC] 9H 3C 2C - four Kings\n") != std::string::npos);
         CHECK(t.find("A wins the pot") != std::string::npos && t.find("four Aces") != std::string::npos);
         bool said = false;
         for (const LogLine& l : m->log()) said = said || l.text.find("one shared card") != std::string::npos;

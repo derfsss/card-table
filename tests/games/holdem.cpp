@@ -104,9 +104,9 @@ void holdemTests() {
         // The next hand has begun: B deals and posts the small blind (10), A the big blind (20).
         CHECK(chipsOf(*m, 0) == 300 - 20);
         CHECK(chipsOf(*m, 1) == 400 - 10);
-        CHECK(m->pauseText().find("A wins the main pot (300) with a pair of Aces") != std::string::npos);
-        CHECK(m->pauseText().find("B wins side pot 1 (400) with a pair of Kings") != std::string::npos);
-        CHECK(m->pauseText().find("C is out") != std::string::npos);
+        CHECK(pauseAll(*m).find("A wins the main pot (300) with a pair of Aces") != std::string::npos);
+        CHECK(pauseAll(*m).find("B wins side pot 1 (400) with a pair of Kings") != std::string::npos);
+        CHECK(pauseAll(*m).find("C is out") != std::string::npos);
         CHECK(!m->over());
         CHECK(m->standings().back() == 2);
     }
@@ -116,14 +116,21 @@ void holdemTests() {
         const Setup s = testSetup(g, 2, 1);
         auto showdown = [&](std::vector<Card> a, std::vector<Card> b, std::vector<Card> board) {
             auto m = deal(s, {a, b}, board, 0);
+            m->keepTables(true); // as the table screen does
             m->apply({kRaise, 0, {1000}});
             m->apply({kCall, 1, {}});
-            return std::string(m->pauseText());
+            // The box shows over the finished hand, not the next one dealt.
+            CHECK(m->pauseTable() && sceneText(m->pauseTable()->scene(0, {})) != sceneText(m->scene(0, {})));
+            return std::string(pauseAll(*m));
         };
         // A wheel (Ace low) beats three of a kind.
         std::string t = showdown({C(kAce, kClubs), C(4, kDiamonds)}, {C(9, kClubs), C(9, kHearts)},
                                  {C(2, kSpades), C(3, kHearts), C(5, kClubs), C(9, kDiamonds), C(kKing, kSpades)});
         CHECK(t.find("A wins the pot (2000) with a straight to the Five") != std::string::npos);
+        // Rows: the cards that make the hand first (a wheel's Ace last), then the rest.
+        CHECK(t.find("A: [5C 4D 3H 2S AC] KS 9D - a straight to the Five *") != std::string::npos);
+        CHECK(t.find("B: [9C 9H 9D] KS 5C 3H 2S - three Nines\n") != std::string::npos);
+        CHECK(t.find("Board") == std::string::npos);
         // A flush beats a straight; a full house beats a flush.
         t = showdown({C(kAce, kHearts), C(2, kHearts)}, {C(8, kClubs), C(9, kClubs)},
                      {C(5, kHearts), C(6, kHearts), C(7, kDiamonds), C(kKing, kHearts), C(kQueen, kSpades)});
@@ -135,10 +142,14 @@ void holdemTests() {
         t = showdown({C(kAce, kHearts), C(kQueen, kClubs)}, {C(kAce, kSpades), C(kJack, kClubs)},
                      {C(kAce, kDiamonds), C(7, kHearts), C(4, kSpades), C(3, kClubs), C(2, kDiamonds)});
         CHECK(t.find("A wins the pot (2000) with a pair of Aces") != std::string::npos);
+        // Equal pairs: the kicker that decides it is lit too, the others are not.
+        CHECK(t.find("A: [AH AD QC] 7H 4S 3C 2D - a pair of Aces *") != std::string::npos);
+        CHECK(t.find("B: [AS AD JC] 7H 4S 3C 2D - a pair of Aces\n") != std::string::npos);
         t = showdown({C(2, kHearts), C(3, kClubs)}, {C(4, kSpades), C(5, kClubs)},
                      {C(kAce, kSpades), C(kKing, kSpades), C(kQueen, kSpades), C(kJack, kSpades), C(10, kSpades)});
         // Winners are named from the dealer's left.
         CHECK(t.find("B and A split the pot (2000) with a royal flush") != std::string::npos);
+        CHECK(t.find("A: [AS KS QS JS 10S] 3C 2H - a royal flush *") != std::string::npos);
     }
 
     // ---- Folding: the last player in takes the pot; the game ends with all the chips --
@@ -146,7 +157,7 @@ void holdemTests() {
         const Setup s = testSetup(g, 2, 1);
         auto m = deal(s, {{C(7, kSpades), C(2, kHearts)}, {C(kKing, kSpades), C(kKing, kHearts)}}, dryBoard, 0);
         CHECK(m->apply({kFold, 0, {}}));
-        CHECK(m->pauseText().find("B wins the pot of 30") != std::string::npos);
+        CHECK(pauseAll(*m).find("B wins the pot of 30") != std::string::npos);
         // Next hand: the button moves to B, who posts the small blind and acts first.
         CHECK(chipsOf(*m, 0) == 970 && chipsOf(*m, 1) == 1000);
         CHECK(m->waitingOn() == std::vector<int>{1});
@@ -201,7 +212,7 @@ void holdemTests() {
             CHECK(m->apply(legal[0].type == kFold ? Action{kCall, w, {}} : legal[0]));
         }
         CHECK(m->over());
-        CHECK(m->pauseText().find("Hand 20") != std::string::npos || chipsOf(*m, 0) == 0 || chipsOf(*m, 1) == 0);
+        CHECK(pauseAll(*m).find("Hand 20") != std::string::npos || chipsOf(*m, 0) == 0 || chipsOf(*m, 1) == 0);
     }
 }
 

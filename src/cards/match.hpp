@@ -160,8 +160,17 @@ SeatPlace seatPlace(int seat, int viewer, int seats);
 
 // ---- The game ---------------------------------------------------------------
 
+// One player's cards in an end-of-hand box (the poker showdown): the cards
+// that score first, lit, then a gap and the rest.
+struct PauseRow {
+    std::string name;
+    std::vector<Card> lit, rest;
+    std::string text; // "a pair of Kings"
+    bool win = false; // the whole row is highlighted
+};
+
 struct LogLine {
-    int seat = -1;     // -1: everyone may see it; otherwise only that seat
+    int seat = -1;    // -1: everyone may see it; otherwise only that seat
     std::string text;
 };
 
@@ -225,6 +234,8 @@ public:
     std::unique_ptr<Match> hiddenCopy(int seat, tabletop::Rng& rng) const {
         auto c = clone();
         c->hideFrom(seat, rng);
+        c->keepTables_ = false;
+        c->pauseTable_.reset();
         return c;
     }
     // The action a computer player at `seat` takes. Called on a hiddenCopy.
@@ -254,15 +265,35 @@ public:
     // (end of a hand: scores) until the player clicks.
     int pauseId() const { return pauseId_; }
     const std::string& pauseText() const { return pauseText_; }
+    // Card rows drawn after pauseText, then pauseAfter (no rows: text only).
+    const std::vector<PauseRow>& pauseRows() const { return pauseRows_; }
+    const std::string& pauseAfter() const { return pauseAfter_; }
+    // The table as it was when the hand ended, shown behind the box even
+    // when the next hand has been dealt.
+    // Kept only for a match with keepTables(true) (the one on the screen,
+    // not the computer players' copies).
+    std::shared_ptr<const Match> pauseTable() const { return pauseTable_; }
+    void keepTables(bool on) { keepTables_ = on; }
 
 protected:
     explicit Match(const Setup& s) : setup_(s), rng_(s.seed) {}
     virtual void doApply(const Action& a) = 0;
     virtual void hideFrom(int seat, tabletop::Rng& rng) = 0;
     void say(const std::string& text, int seat = -1) { log_.push_back({seat, text}); }
-    void pause(const std::string& text) {
+    // The table behind the box is kept as it is now, or as it was at
+    // holdTable() for a game that deals the next hand before pausing.
+    void pause(const std::string& text, std::vector<PauseRow> rows = {}, const std::string& after = "") {
         pauseText_ = text;
+        pauseRows_ = std::move(rows);
+        pauseAfter_ = after;
         ++pauseId_;
+        pauseTable_.reset();
+        if (keepTables_) pauseTable_ = held_ ? std::move(held_) : snapshot();
+        held_.reset();
+    }
+    // Keeps the table as it is now for the next pause().
+    void holdTable() {
+        if (keepTables_) held_ = snapshot();
     }
 
     Setup setup_;
@@ -270,7 +301,19 @@ protected:
     std::vector<Action> history_;
     std::vector<LogLine> log_;
     int pauseId_ = 0;
-    std::string pauseText_;
+    std::string pauseText_, pauseAfter_;
+    std::vector<PauseRow> pauseRows_;
+
+private:
+    std::shared_ptr<const Match> snapshot() const {
+        std::shared_ptr<Match> c = clone();
+        c->pauseTable_.reset(); // no chain of old tables
+        c->held_.reset();
+        c->keepTables_ = false;
+        return c;
+    }
+    std::shared_ptr<const Match> pauseTable_, held_;
+    bool keepTables_ = false;
 };
 
 // Helpers for hideFrom(): shuffle the given card slots among themselves.

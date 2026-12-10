@@ -62,6 +62,9 @@ Setup testSetup(const GameInfo& info, int n, std::uint64_t seed, int level = 2);
 
 // A text form of a scene for comparing (the leak check).
 std::string sceneText(const Scene& sc);
+// The whole end-of-hand box as text: pauseText, each card row as
+// "Name: [lit] rest - hand" (short card names, "*" after a winner), pauseAfter.
+std::string pauseAll(const Match& m);
 
 using GameTestFn = void (*)();
 struct GameTestReg {

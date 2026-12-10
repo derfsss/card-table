@@ -83,7 +83,7 @@ void drawTests() {
         CHECK(m->waitingOn() == std::vector<int>{1});
         CHECK(raises(*m, 1) == std::vector<int>{80});
         CHECK(m->apply({kRaise, 1, {80}}) && m->apply({kCall, 2, {}}));
-        CHECK(m->pauseText().find("B wins the pot (270) with three Tens") != std::string::npos);
+        CHECK(pauseAll(*m).find("B wins the pot (270) with three Tens") != std::string::npos);
     }
 
     // ---- Nobody can open: dealt again, everyone antes again, the pot stays --------------------

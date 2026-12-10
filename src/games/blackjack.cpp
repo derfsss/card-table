@@ -859,6 +859,7 @@ private:
                 sum << seatName(s) << " is out of chips.\n";
             }
         }
+        holdTable(); // the box shows over this round, not the next
         phase_ = kBetting; // between rounds
         startRound();
         if (phase_ == kOver) sum << "\n" << resultText();

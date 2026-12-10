@@ -29,6 +29,7 @@ constexpr float kDragStart = 6; // pixels the mouse moves before a press becomes
 TableScreen::TableScreen(App& app, std::unique_ptr<Match> m, bool tutorial)
     : app_(app), m_(std::move(m)), aiRng_(m_->setup().seed * 2654435761ull + 17), hideRng_(m_->setup().seed + 5),
       tutorial_(tutorial) {
+    m_->keepTables(true);
     lastShownPause_ = m_->pauseId(); // a resumed game doesn't repeat an old summary
     rulesText_ = app_.rulesText(m_->setup().game);
     aiWait_ = aiDelay(app_.settings.aiSpeed) + 0.4;
@@ -253,6 +254,9 @@ void TableScreen::applyAction(const Action& a) {
     if (m_->pauseId() != lastShownPause_) {
         lastShownPause_ = m_->pauseId();
         pauseText_ = m_->pauseText();
+        pauseRows_ = m_->pauseRows();
+        pauseAfter_ = m_->pauseAfter();
+        pauseTable_ = m_->pauseTable();
         showPause_ = true;
         pauseTimer_ = 0;
     }
@@ -285,6 +289,7 @@ void TableScreen::undo() {
     auto r = replay(m_->setup(), acts, acts.size() - 1);
     if (!r) return;
     m_ = std::move(r);
+    m_->keepTables(true);
     lastShownPause_ = m_->pauseId();
     sel_.clear();
     resultShown_ = false;
@@ -407,6 +412,94 @@ void TableScreen::drawOneCard(const SceneCard& c, const Rect& r, bool hovered) {
     else if (hovered) cardRing(g, r.x, r.y, r.w, r.h, 2, Color{255, 255, 200, 230});
 }
 
+bool TableScreen::drawPause(double dt) {
+    auto& g = app_.gfx;
+    auto& in = app_.in;
+    pauseTimer_ += dt;
+    const std::string head = asciiText(pauseText_);
+    const auto closed = [&](float py, float ph) {
+        return g.button(in, kScreenW / 2 - 80, py + ph - 52, 160, 38, "Continue") || in.enter || summaryClosesItself();
+    };
+    if (pauseRows_.empty()) {
+        const float h = g.textWrapped(head, 0, 0, 520, kText, Font::Normal, false);
+        const float ph = h + 100, py = (kScreenH - ph) / 2;
+        g.panel(kScreenW / 2 - 300, py, 600, ph, Color{12, 34, 20, 245}, kGold);
+        g.textWrapped(head, kScreenW / 2 - 260, py + 24, 520, kText, Font::Normal);
+        return closed(py, ph);
+    }
+    // Card rows: name, the scoring cards (lit), a gap, the rest, the hand.
+    const float pad = 30, gap = 18, space = 4;
+    float nameW = 0, handW = 0;
+    size_t most = 0;
+    for (const PauseRow& r : pauseRows_) {
+        nameW = std::max(nameW, g.textWidth(asciiText(r.name), Font::Normal));
+        handW = std::max(handW, g.textWidth(asciiText(r.text), Font::Normal));
+        most = std::max(most, r.lit.size() + r.rest.size());
+    }
+    nameW += 16;
+    handW += 8;
+    const auto rowsWidth = [&](float scale) {
+        return nameW + static_cast<float>(most) * (kCardW * scale + space) + gap + 12 + handW + 20;
+    };
+    const float maxW = kScreenW - 40;
+    float scale = 0.6f;
+    const float bw = std::clamp(rowsWidth(scale) + 2 * pad, 600.0f, maxW);
+    const float tw = bw - 2 * pad, bx = kScreenW / 2 - bw / 2;
+    const float headH = g.textWrapped(head, 0, 0, tw, kGold, Font::Normal, false);
+    // The text after the rows: one column, or two (results | chips) when tall.
+    const std::string after = asciiText(pauseAfter_);
+    std::string left = after, right;
+    float afterH = g.textWrapped(after, 0, 0, tw, kText, Font::Normal, false);
+    const size_t cut = after.find("\n\n");
+    const float rowsFull = static_cast<float>(pauseRows_.size()) * (kCardH * scale + 12);
+    if (headH + rowsFull + afterH + 120 > kScreenH - 20 && cut != std::string::npos) {
+        left = after.substr(0, cut);
+        right = after.substr(cut + 2);
+        afterH = std::max(g.textWrapped(left, 0, 0, tw / 2 - 10, kText, Font::Normal, false),
+                          g.textWrapped(right, 0, 0, tw / 2 - 10, kText, Font::Normal, false));
+    }
+    // Smaller cards when the rows still don't fit.
+    const float roomRows = kScreenH - 20 - (headH + afterH + 120);
+    scale = std::clamp(roomRows / static_cast<float>(pauseRows_.size()) / 100 - 0.12f, 0.35f, 0.6f);
+    const float cw = kCardW * scale, ch = kCardH * scale, rowH = ch + 12;
+    const float ph = headH + static_cast<float>(pauseRows_.size()) * rowH + afterH + 120;
+    const float py = std::max(10.0f, (kScreenH - ph) / 2);
+    g.panel(bx, py, bw, ph, Color{12, 34, 20, 245}, kGold);
+    g.textWrapped(head, bx + pad, py + 20, tw, kGold, Font::Normal);
+    float y = py + 20 + headH + 10;
+    const float lh = g.lineHeight(Font::Normal);
+    for (const PauseRow& r : pauseRows_) {
+        if (r.win) g.panel(bx + pad - 10, y - 4, tw + 20, rowH - 4, Color{70, 52, 10, 220}, kGold);
+        const Color tc = r.win ? kGold : kText;
+        const float ty = y + (ch - lh) / 2;
+        g.text(asciiText(r.name), bx + pad, ty, tc, Font::Normal);
+        float x = bx + pad + nameW;
+        for (Card c : r.lit) {
+            fillRounded(g, x + 1, y + 2, cw, ch, cardRadius(cw), Color{0, 0, 0, 50});
+            drawCard(g, c, true, x, y, cw, ch);
+            cardRing(g, x, y, cw, ch, 2, kGold);
+            x += cw + space;
+        }
+        x += gap;
+        for (Card c : r.rest) {
+            fillRounded(g, x + 1, y + 2, cw, ch, cardRadius(cw), Color{0, 0, 0, 50});
+            drawCard(g, c, true, x, y, cw, ch);
+            x += cw + space;
+        }
+        const float hx = bx + pad + nameW + static_cast<float>(most) * (cw + space) + gap + 12;
+        g.text(asciiText(r.text), hx, ty, tc, Font::Normal);
+        y += rowH;
+    }
+    y += 8;
+    if (right.empty()) {
+        g.textWrapped(left, bx + pad, y, tw, kText, Font::Normal);
+    } else {
+        g.textWrapped(left, bx + pad, y, tw / 2 - 10, kText, Font::Normal);
+        g.textWrapped(right, bx + pad + tw / 2 + 10, y, tw / 2 - 10, kText, Font::Normal);
+    }
+    return closed(py, ph);
+}
+
 void TableScreen::drawTags(const Scene& sc) {
     auto& g = app_.gfx;
     for (const SeatTag& t : sc.tags) {
@@ -447,7 +540,9 @@ void TableScreen::drawLog() {
     g.panel(x, y, w, h, kPanel, kPanelEdge);
     // The newest lines this seat may see, wrapped, newest at the bottom.
     std::vector<std::string> lines;
-    for (auto it = m_->log().rbegin(); it != m_->log().rend() && lines.size() < 40; ++it)
+    // While the end-of-hand box is up: the log as the hand ended.
+    const auto& log = showPause_ && pauseTable_ ? pauseTable_->log() : m_->log();
+    for (auto it = log.rbegin(); it != log.rend() && lines.size() < 40; ++it)
         if (it->seat < 0 || it->seat == viewer_) lines.push_back(asciiText(it->text));
     float bottom = y + h - 6;
     for (const std::string& l : lines) {
@@ -614,7 +709,14 @@ bool TableScreen::frame(double dt) {
                !m_->setup().seats[static_cast<size_t>(viewer_)].ai;
     }();
     const int shownSeat = coverFor_ >= 0 ? -1 : viewer_;
-    const Scene sc = m_->scene(shownSeat, myTurn ? sel_ : std::vector<Pick>{});
+    // Behind the end-of-hand box: the hand that has just ended.
+    const bool frozen = showPause_ && pauseTable_;
+    Scene sc = frozen ? pauseTable_->scene(shownSeat, {}) : m_->scene(shownSeat, myTurn ? sel_ : std::vector<Pick>{});
+    if (frozen) { // nobody's turn: the hand is over
+        sc.prompt.clear();
+        sc.buttons.clear();
+        for (SeatTag& t : sc.tags) t.active = false;
+    }
     drawScene(sc);
     drawSidebar(sc);
     drawLog();
@@ -751,14 +853,9 @@ bool TableScreen::frame(double dt) {
             return false;
         }
     } else if (showPause_) {
-        const std::string text = asciiText(pauseText_);
-        const float h = g.textWrapped(text, 0, 0, 520, kText, Font::Normal, false);
-        const float ph = h + 100, py = (kScreenH - ph) / 2;
-        g.panel(kScreenW / 2 - 300, py, 600, ph, Color{12, 34, 20, 245}, kGold);
-        g.textWrapped(text, kScreenW / 2 - 260, py + 24, 520, kText, Font::Normal);
-        pauseTimer_ += dt;
-        if (g.button(in, kScreenW / 2 - 80, py + ph - 52, 160, 38, "Continue") || in.enter || summaryClosesItself()) {
+        if (drawPause(dt)) {
             showPause_ = false;
+            pauseTable_.reset();
             aiWait_ = aiDelay(app_.settings.aiSpeed);
             const int before = viewer_;
             chooseViewer();

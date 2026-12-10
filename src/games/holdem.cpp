@@ -223,7 +223,6 @@ protected:
     void roundOver() override { endStreet(); }
     void newHand() override { startHand(nullptr); }
     int showdownValue(int s) const override { return bestOf(at(holes_, s), board_); }
-    std::string showdownHeader() const override { return "Board: " + listCards(board_) + "\n\n"; }
     std::string nextHandNote() const override {
         if (risingEvery() && (handNo_ - 1) % risingEvery() == 0 && handNo_ > 1)
             return "\nThe blinds go up to " + std::to_string(smallBlind()) + " / " + std::to_string(bigBlind()) + ".";

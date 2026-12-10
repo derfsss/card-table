@@ -43,6 +43,12 @@ int bestOf(const std::vector<Card>& hole, const std::vector<Card>& board);
 // Omaha: the best hand using exactly two of the hole cards and three of the
 // board. With fewer than three board cards: the best two hole cards alone.
 int bestOmaha(const std::vector<Card>& hole, const std::vector<Card>& board);
+// The showdown box: the best five (Omaha: two hole and three board cards)
+// split into `lit`, the cards that make the rank, with the kickers needed to
+// tell it from another shown hand of `others` (their values), and `rest`:
+// the other kickers, then the cards not used. Returns the hand's value.
+int scoringCards(const std::vector<Card>& hole, const std::vector<Card>& board, bool omaha,
+                 const std::vector<int>& others, std::vector<Card>& lit, std::vector<Card>& rest);
 // The Chen score of two hole cards, doubled to stay whole: about 0 (7-2
 // offsuit) to 40 (a pair of Aces).
 int chenScore(Card a, Card b);
@@ -104,11 +110,8 @@ protected:
     // The value of seat s's hand at the showdown, and the cards it shows.
     virtual int showdownValue(int s) const = 0;
     virtual std::vector<Card> shownCards(int s) const { return at(holes_, s); }
-    // A hand's cards in the end-of-hand summary (short forms keep a big
-    // table's summary on the screen).
-    virtual std::string summaryCards(const std::vector<Card>& cs) const { return listCards(cs); }
-    // Lines of the showdown summary before the hands ("Board: ...\n\n").
-    virtual std::string showdownHeader() const { return ""; }
+    // Omaha: a hand is two hole cards and three of the board.
+    virtual bool omahaRule() const { return false; }
     // A line for the end-of-hand summary about the next hand ("\nThe blinds go up...").
     virtual std::string nextHandNote() const { return ""; }
     // " - D SB" etc. on a name plate.
@@ -140,7 +143,8 @@ protected:
     void next(int from);
     void winUncontested();
     void showdown();
-    void endHand(std::ostringstream& sum);
+    // The end-of-hand box: head, the shown hands (rows), then sum.
+    void endHand(std::ostringstream& sum, const std::string& head = "", std::vector<PauseRow> rows = {});
     // Pots from what everyone put in: (amount, seats who may win it), main first.
     std::vector<std::pair<int, std::vector<int>>> sidePots() const;
 

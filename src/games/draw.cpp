@@ -436,7 +436,6 @@ protected:
     }
     bool mayOpen(int s) const override { return street_ != 0 || !openersRule() || hasOpeners(at(holes_, s)); }
     int handsLimit() const override { return handsLimitFor(setup_.opt(kOptLength)); }
-    std::string summaryCards(const std::vector<Card>& cs) const override { return shortCards(cs); }
 
 private:
     std::vector<int> drawn_;                  // cards drawn this hand (-1: not yet)

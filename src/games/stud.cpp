@@ -251,9 +251,6 @@ protected:
     void roundOver() override { endStreet(); }
     void newHand() override { startHand(nullptr); }
     int showdownValue(int s) const override { return bestOf(at(holes_, s), board_); }
-    std::string showdownHeader() const override {
-        return board_.empty() ? "" : "Shared card: " + cardName(board_[0]) + "\n\n";
-    }
     std::string nextHandNote() const override {
         if (risingEvery() && (handNo_ - 1) % risingEvery() == 0 && handNo_ > 1)
             return "\nThe stakes double: ante " + std::to_string(anteAmount()) + ", bets " + std::to_string(smallBet()) + " / " +
@@ -261,7 +258,6 @@ protected:
         return "";
     }
     int handsLimit() const override { return handsLimitFor(setup_.opt(kOptLength)); }
-    std::string summaryCards(const std::vector<Card>& cs) const override { return shortCards(cs); }
 
 private:
     std::vector<std::vector<int>> up_;          // per card of holes_: dealt face up

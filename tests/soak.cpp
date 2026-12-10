@@ -73,6 +73,18 @@ Setup testSetup(const GameInfo& info, int n, std::uint64_t seed, int level) {
     return s;
 }
 
+std::string pauseAll(const Match& m) {
+    std::string t = m.pauseText() + "\n";
+    for (const PauseRow& r : m.pauseRows()) {
+        t += r.name + ": [";
+        for (size_t i = 0; i < r.lit.size(); ++i) t += (i ? " " : "") + shortName(r.lit[i]);
+        t += "]";
+        for (Card c : r.rest) t += " " + shortName(c);
+        t += " - " + r.text + (r.win ? " *" : "") + "\n";
+    }
+    return t + m.pauseAfter();
+}
+
 std::string sceneText(const Scene& sc) {
     std::ostringstream o;
     o << "P " << sc.prompt << '\n';

@@ -252,7 +252,7 @@ protected:
     void roundOver() override { endStreet(); }
     void newHand() override { startHand(nullptr); }
     int showdownValue(int s) const override { return bestOmaha(at(holes_, s), board_); }
-    std::string showdownHeader() const override { return "Board: " + shortCards(board_) + "\n\n"; }
+    bool omahaRule() const override { return true; }
     std::string nextHandNote() const override {
         if (risingEvery() && (handNo_ - 1) % risingEvery() == 0 && handNo_ > 1)
             return "\nThe blinds go up to " + std::to_string(smallBlind()) + " / " + std::to_string(bigBlind()) + ".";
@@ -266,7 +266,6 @@ protected:
         return l;
     }
     int handsLimit() const override { return handsLimitFor(setup_.opt(kOptLength)); }
-    std::string summaryCards(const std::vector<Card>& cs) const override { return shortCards(cs); }
 
 private:
     int sbSeat_ = -1, bbSeat_ = -1;

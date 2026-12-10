@@ -27,6 +27,7 @@ bool decodeAction(const std::string& s, Action& out) {
 bool Match::apply(const Action& a) {
     if (!isLegal(a)) return false;
     history_.push_back(a);
+    held_.reset();
     doApply(a);
     return true;
 }
