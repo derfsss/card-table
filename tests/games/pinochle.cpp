@@ -182,6 +182,18 @@ void pinochleTests() {
         CHECK(m->standings()[0] % 2 == 0);
         CHECK(m->resultText() == "A and C win 1810 to 0!");
     }
+    // A bid that fails after play, and defenders saving their meld: seat 0 bids
+    // 250 and names hearts, but seat 1 holds every heart and takes every trick.
+    // A: meld 40 + 40, no tricks: -250. B: meld 1520 + 40 and 250 in tricks.
+    {
+        auto m = partners::rigPinochle(noPass, suitEach());
+        CHECK(m->apply({kBid, 0, {250}}));
+        for (int k = 1; k < 4; ++k) CHECK(m->apply({kBid, k, {0}}));
+        CHECK(m->apply({kTrump, 0, {kHearts}}));
+        playOut(*m);
+        CHECK(partners::pinochleScores(*m) == (std::vector<int>{-250, 1810}));
+        CHECK(m->over() && m->winners() == (std::vector<int>{1, 3}));
+    }
     // Not on the board: a bid more than 250 above the side's meld is lost at
     // once, and the other side scores its meld.
     {

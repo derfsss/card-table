@@ -109,6 +109,9 @@ the same hand, the declaring side wins.
 
 - **Pass with help** (pagat's family game) is not used: a call is a bid or
   a pass.
+- **The dix of a side that takes no points:** pagat scores it when the dix
+  was the side's only meld; Card Table always scores the dix (and only the
+  dix) of a side that failed to save its meld.
 - **Nines around** and **tens around** score nothing, as in most rules.
 - **Equal scores at the end** can't happen: the game ends when a side
   reaches the target, and if both do, the declaring side wins.
