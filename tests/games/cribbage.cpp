@@ -152,6 +152,10 @@ void cribTests() {
         CHECK(cribtest::score(*m, 0) == 7);
         CHECK(cribtest::score(*m, 1) == 5 + 3 + 12);
         CHECK(m->pauseId() == 1);
+        if (std::getenv("CRIB_DUMP")) {
+            for (const LogLine& l : m->log()) std::printf("  log%s: %s\n", l.seat < 0 ? "" : l.seat ? " (B)" : " (A)", l.text.c_str());
+            std::printf("  pause:\n%s\n", m->pauseText().c_str());
+        }
         CHECK(m->waitingOn().size() == 2); // the next hand: seat 0 deals
     }
 
@@ -169,9 +173,14 @@ void cribTests() {
         CHECK(cribtest::score(*m, 1) == 5 + 2);
         CHECK(m->apply({kClaim, 1, {3}}));
         CHECK(m->waitingOn() == std::vector<int>{1}); // then the crib
-        CHECK(m->apply({kClaim, 1, {14}}));          // 12 in fact
+        CHECK(m->apply({kClaim, 1, {14}}));          // 12 in fact: seat 0 takes the 2 too many
         CHECK(cribtest::score(*m, 1) == 5 + 2 + 3 + 12);
+        CHECK(cribtest::score(*m, 0) == 5 + 2);
         CHECK(m->waitingOn().size() == 2);
+        if (std::getenv("CRIB_DUMP")) {
+            for (const LogLine& l : m->log()) std::printf("  log%s: %s\n", l.seat < 0 ? "" : l.seat ? " (B)" : " (A)", l.text.c_str());
+            std::printf("  pause:\n%s\n", m->pauseText().c_str());
+        }
     }
 
     // ---- Go: the other player plays on; 31 after a go is 2, not 3 ----

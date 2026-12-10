@@ -105,15 +105,17 @@ the defaults below.
 | Option | Choices (default first) | Effect |
 |---|---|---|
 | Game length | **121**, 61 | The score that wins; 61 is the short game (once round the board) |
-| Muggins | **off**, on | You count your own hand and crib and claim the total. Points you overlook go to your opponent |
+| Muggins | **off**, on | You count your own hand and crib and claim the total. Points you overlook, or claim too many, go to your opponent |
 
 ## Departures from pagat.com
 
 - **Muggins** covers the show only. With it on, you set your claim with
   buttons and press **Claim**. If you claim less than the true count, the
   points you missed go to the next player (with two players, your
-  opponent) at once: nobody has to call "muggins". If you claim more, you
-  get only the true count. Points in the play are always counted for you.
+  opponent) at once: nobody has to call "muggins". pagat doesn't say what
+  happens to an over-claim; Card Table gives you the true count and the
+  points you claimed too many to the same player, so guessing high doesn't
+  pay. Points in the play are always counted for you.
 - With muggins off, all counting (the play and the show) is done for you.
 - **The cut:** the dealer's turn-up is chosen at random from the pack, as
   a cut would be.

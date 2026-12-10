@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <climits>
+#include <cstdlib>
 #include <sstream>
 
 #include "cards/table.hpp"
@@ -161,7 +162,7 @@ std::string itemsText(const std::vector<Item>& items) {
     if (items.empty()) return "nothing";
     std::string s;
     for (size_t i = 0; i < items.size(); ++i)
-        s += (i ? ", " : "") + items[i].text + " " + std::to_string(items[i].points);
+        s += (i ? ", " : "") + items[i].text + " for " + std::to_string(items[i].points);
     return s;
 }
 
@@ -530,7 +531,7 @@ public:
                    "4 for a flush (5 with the starter" +
                    (crib ? "; the crib needs all five" : "") +
                    "), and 1 for the Jack of the starter's suit. Set your claim with the buttons and press Claim. "
-                   "Points you miss go to your opponent.";
+                   "Points you miss, or claim too many, go to your opponent.";
         }
         case kOver: return resultText();
         }
@@ -1017,15 +1018,19 @@ private:
             peg(s, total, crib ? "the crib" : "the hand");
             return;
         }
+        const int other = (s + 1) % seats();
         if (claim > total) {
-            const std::string t = seatName(s) + " claimed " + std::to_string(claim) + ", but it is " + std::to_string(total) + ".";
+            const int over = claim - total;
+            const std::string t = "Muggins! " + seatName(s) + " claimed " + std::to_string(claim) + ", but it is " +
+                                  std::to_string(total) + ": " + seatName(other) + " takes the " +
+                                  std::to_string(over) + " too many.";
             say(t);
             showText_ += "   " + t + "\n";
             peg(s, total, crib ? "the crib" : "the hand");
+            peg(other, over, "muggins");
             return;
         }
         peg(s, claim, crib ? "the crib" : "the hand");
-        const int other = (s + 1) % seats();
         const int missed = total - claim;
         const std::string t = "Muggins! " + seatName(s) + " claimed " + std::to_string(claim) + " and missed " +
                               std::to_string(missed) + ": " + seatName(other) + " takes them.";
@@ -1213,7 +1218,7 @@ const GameInfo& cribbageInfo() {
         {
             {"target", "Game length", "The score that wins: 121 (twice round the board), or the short game of 61.",
              {"121", "61"}, 0},
-            {"muggins", "Muggins", "Count your own hand and crib; points you overlook go to your opponent.",
+            {"muggins", "Muggins", "Count your own hand and crib; points you overlook or over-claim go to your opponent.",
              {"Off", "On"}, 0},
         },
         &create,
