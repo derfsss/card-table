@@ -112,8 +112,27 @@ void tripeaksTests() {
         CHECK(n->over() && n->resultText() == "Game over: 1 card left on the peaks.");
     }
 
+    // The tutorial's deal shows the main moves at once: plays from the first move.
+    {
+        auto firstPlays = [&](std::uint64_t seed) {
+            auto t = createMatch(testSetup(g, 1, seed, 1));
+            tabletop::Rng rng(1);
+            int plays = 0;
+            for (int i = 0; i < 6 && !t->over(); ++i) {
+                const Action a = t->hiddenCopy(0, rng)->aiAction(0, 2, rng);
+                plays += a.type == kPlay;
+                if (i == 0 && !(a.type == kPlay)) plays -= 10;
+                CHECK(t->apply(a));
+            }
+            return plays;
+        };
+        if (std::getenv("PATIENCE_SEEDS"))
+            for (std::uint64_t s = 1; s <= 40; ++s) std::printf("  TriPeaks seed %d: %d\n", int(s), firstPlays(s));
+        CHECK(firstPlays(g.tutorialSeed) >= 4);
+    }
+
     // The computer players: Beginner, Normal and Expert, worst to best.
-    const bool stats = std::getenv("SOLITAIRE_STATS") != nullptr;
+    const bool stats = std::getenv("PATIENCE_STATS") != nullptr;
     const int games = stats ? 300 : 20;
     int total[4] = {0, 0, 0, 0}, wins[4] = {0, 0, 0, 0};
     for (int level = 1; level <= 3; ++level)

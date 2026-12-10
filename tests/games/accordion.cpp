@@ -141,8 +141,11 @@ void accordionTests() {
         CHECK(h->scene(0, {}).zones.back().cards.size() == 52);
     }
 
+    // The tutorial's deal offers several moves at once (Give up is one more).
+    CHECK(createMatch(testSetup(g, 1, g.tutorialSeed))->legalActions(0).size() >= 5);
+
     // The computer players finish every deal, and the levels are in order.
-    const int n = std::getenv("SOLITAIRE_STATS") ? 200 : 3;
+    const int n = std::getenv("PATIENCE_STATS") ? 200 : 3;
     int total[4] = {0, 0, 0, 0}, wins[4] = {0, 0, 0, 0};
     for (int level = 1; level <= 3; ++level)
         for (int k = 0; k < n; ++k) {
@@ -150,7 +153,7 @@ void accordionTests() {
             total[level] += left;
             wins[level] += left == 1;
         }
-    if (std::getenv("SOLITAIRE_STATS"))
+    if (std::getenv("PATIENCE_STATS"))
         for (int level = 1; level <= 3; ++level)
             std::printf("  Accordion level %d: %.1f piles left on average, %d of %d won\n", level,
                         double(total[level]) / n, wins[level], n);

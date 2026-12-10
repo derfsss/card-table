@@ -145,28 +145,40 @@ void Chain::testLayout(const std::vector<std::vector<Card>>& piles) {
 
 // ---- Computer players -----------------------------------------------------------
 
-int Chain::longestRun(std::vector<Slot>& s, Card top, int depth, int& budget, int& firstOut) const {
-    int best = 0;
-    if (--budget <= 0 || !takes(top)) return 0;
-    for (size_t i = 0; i < s.size(); ++i) {
-        Slot& sl = s[i];
-        if (!sl.up || !isFree(s, static_cast<int>(i)) || !nextTo(sl.card, top, wrap())) continue;
-        const int before = freeDown(s);
-        sl.gone = true;
-        int ignored = -1;
-        // A card played is worth 10; a face-down card freed (unknown, so not
-        // played here) 6; an empty spread a great deal.
-        int v = 10 + 6 * (freeDown(s) - before);
-        if (cardsLeft(s) == 0) v += 1000;
-        else v += longestRun(s, sl.card, depth + 1, budget, ignored);
-        sl.gone = false;
-        if (v > best) {
-            best = v;
-            if (depth == 0) firstOut = static_cast<int>(i);
+int Chain::normalScore(const std::vector<Slot>& s, int i) const {
+    // Cards it frees, and cards that could follow it.
+    std::vector<Slot> t = s;
+    const int before = freeDown(t);
+    t[static_cast<size_t>(i)].gone = true;
+    int sc = 3 * (freeDown(t) - before);
+    const Card c = t[static_cast<size_t>(i)].card;
+    if (takes(c))
+        for (size_t k = 0; k < t.size(); ++k)
+            if (t[k].up && isFree(t, static_cast<int>(k)) && nextTo(t[k].card, c, wrap())) sc += 2;
+    return sc;
+}
+
+int Chain::rollout(std::vector<Slot>& s, std::vector<Card>& stock, Card top) const {
+    for (;;) {
+        int best = -1, bestScore = -1;
+        if (takes(top))
+            for (size_t i = 0; i < s.size(); ++i)
+                if (s[i].up && isFree(s, static_cast<int>(i)) && nextTo(s[i].card, top, wrap())) {
+                    const int sc = normalScore(s, static_cast<int>(i));
+                    if (sc > bestScore) best = static_cast<int>(i), bestScore = sc;
+                }
+        if (best >= 0) {
+            s[static_cast<size_t>(best)].gone = true;
+            top = s[static_cast<size_t>(best)].card;
+            turnUpFree(s);
+            if (cardsLeft(s) == 0) return 10 * static_cast<int>(s.size()) + 200 + 5 * static_cast<int>(stock.size());
+        } else if (!stock.empty()) {
+            top = stock.back();
+            stock.pop_back();
+        } else {
+            return 10 * (static_cast<int>(s.size()) - cardsLeft(s));
         }
-        if (budget <= 0) break;
     }
-    return best;
 }
 
 Action Chain::think(int level, tabletop::Rng& rng) const {
@@ -179,30 +191,35 @@ Action Chain::think(int level, tabletop::Rng& rng) const {
         if (!stock_.empty() && rng.below(4) == 0) return {kTurnStock, 0, {}};
         return anyOf(plays, rng);
     }
-    if (level == 2) {
-        // The play that leaves the most plays after it, then frees the most cards.
-        Action best = plays[0];
-        int bestScore = -1;
-        for (const Action& a : plays) {
-            std::vector<Slot> s = slots_;
-            const int i = a.args[0];
-            const int before = freeDown(s);
-            s[static_cast<size_t>(i)].gone = true;
-            int sc = 3 * (freeDown(s) - before);
-            if (takes(s[static_cast<size_t>(i)].card))
-                for (size_t k = 0; k < s.size(); ++k)
-                    if (s[k].up && isFree(s, static_cast<int>(k)) &&
-                        nextTo(s[k].card, s[static_cast<size_t>(i)].card, wrap()))
-                        sc += 2;
-            if (sc > bestScore) best = a, bestScore = sc;
+    if (plays.size() == 1) return plays[0];
+    Action best = plays[0];
+    int bestScore = -1 << 30;
+    for (const Action& a : plays) {
+        int sc = 0;
+        if (level == 2) {
+            // The play that frees the most cards and leaves the most to follow it.
+            sc = normalScore(slots_, a.args[0]);
+        } else {
+            // The Expert plays each choice out several times to the end, with
+            // the unknown cards (the stock and the face-down cards) shuffled
+            // differently each time, and takes the best on average.
+            for (int k = 0; k < kRollouts; ++k) {
+                std::vector<Slot> s = slots_;
+                std::vector<Card> stock = stock_;
+                std::vector<Card*> unknown;
+                for (Card& c : stock) unknown.push_back(&c);
+                for (Slot& sl : s)
+                    if (!sl.up && !sl.gone) unknown.push_back(&sl.card);
+                shuffleSlots(unknown, rng);
+                Slot& played = s[static_cast<size_t>(a.args[0])];
+                played.gone = true;
+                turnUpFree(s);
+                sc += cardsLeft(s) == 0 ? 1000000 : rollout(s, stock, played.card);
+            }
         }
-        return best;
+        if (sc > bestScore) best = a, bestScore = sc;
     }
-    std::vector<Slot> s = slots_;
-    int budget = kExpertBudget, first = -1;
-    longestRun(s, waste_.back(), 0, budget, first);
-    if (first >= 0) return {kPlay, 0, {first}};
-    return plays[0];
+    return best;
 }
 
 // ---- Screen ---------------------------------------------------------------------

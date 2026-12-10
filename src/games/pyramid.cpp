@@ -19,7 +19,7 @@ constexpr int kPair = 1, kKing = 2, kTurn = 3;
 constexpr int kSlots = 28, kStockZone = 100, kDraw = 101, kWaste = 102;
 constexpr int kRowsN = 7;
 constexpr float kPitch = 88, kTop = 46, kStepY = 50, kBottomY = 470;
-constexpr std::uint64_t kTutorialSeed = 6;
+constexpr std::uint64_t kTutorialSeed = 14;
 
 int value(Card c) { return patience::rk(c); }
 
@@ -314,14 +314,25 @@ protected:
             return anyOf(pairs, rng);
         }
         const Seen now = seen();
-        int budget = kBudget;
         Action best = pairs[0];
-        int bestScore = -1 << 20;
+        int bestScore = -1 << 30;
         for (const Action& a : pairs) {
-            const Seen after = without(without(now, a.args[1]), a.args[0]);
-            budget = std::max(budget, kBudget / 8); // every first move gets a look
-            const int taken = 20 * (pyramidLeft(now) - pyramidLeft(after));
-            const int sc = level == 2 ? gain(now, after) : taken + lookAhead(after, 1, budget) + gain(now, after) / 4;
+            int sc = 0;
+            if (level == 2) {
+                sc = gain(now, without(without(now, a.args[1]), a.args[0]));
+            } else {
+                // The Expert plays each pair out several times to the end, the
+                // Normal way, with the stock shuffled differently each time.
+                for (int k = 0; k < kRollouts; ++k) {
+                    Sim m = sim();
+                    std::vector<Card*> unknown;
+                    for (Card& c : m.stock) unknown.push_back(&c);
+                    shuffleSlots(unknown, rng);
+                    m.take(a.args[1]);
+                    m.take(a.args[0]);
+                    sc += rollout(m);
+                }
+            }
             if (sc > bestScore) best = a, bestScore = sc;
         }
         return best;
@@ -339,7 +350,7 @@ private:
     Card draw_ = kNoCard;             // the card turned from the stock
     int passes_ = 0;                  // times the waste has been turned over
 
-    static constexpr int kBudget = 3000;
+    static constexpr int kRollouts = 10;
 
     bool drawSpot() const { return setup_.opt(kOptDraw) == 0; }
     bool relaxed() const { return setup_.opt(kOptWin) == 1; }
@@ -416,12 +427,12 @@ private:
             if (!(s.gone >> o & 1u)) return false;
         return true;
     }
-    std::vector<std::pair<int, Card>> availIn(const Seen& s) const {
+    std::vector<std::pair<int, Card>> availIn(const Seen& s, const std::vector<Card>& waste, Card draw) const {
         std::vector<std::pair<int, Card>> v;
         for (int i = 0; i < kSlots; ++i)
             if (freeIn(s, i)) v.push_back({i, slots_[static_cast<size_t>(i)].card});
-        if (s.draw) v.push_back({kDraw, draw_});
-        if (s.waste > 0) v.push_back({kWaste, waste_[static_cast<size_t>(s.waste - 1)]});
+        if (s.draw) v.push_back({kDraw, draw});
+        if (s.waste > 0) v.push_back({kWaste, waste[static_cast<size_t>(s.waste - 1)]});
         return v;
     }
     static Seen without(Seen s, int place) {
@@ -443,25 +454,76 @@ private:
             if (freeIn(after, i)) v += i < 10 ? 2 : 1;
         return v;
     }
-    // The most pyramid cards (times 20) the pairs it can see could take from here.
-    int lookAhead(const Seen& s, int depth, int& budget) const {
-        if (--budget <= 0 || depth > 14) return 0;
-        const auto av = availIn(s);
-        int best = 0;
-        for (size_t i = 0; i < av.size() && budget > 0; ++i) {
-            const int vi = value(av[i].second);
-            if (vi == 13) {
-                const Seen n = without(s, av[i].first);
-                best = std::max(best, 20 * (pyramidLeft(s) - pyramidLeft(n)) + lookAhead(n, depth + 1, budget));
+    // ---- The Expert's play-outs -----------------------------------------------------
+    struct Sim {
+        Seen seen;
+        std::vector<Card> stock, waste;
+        Card draw = kNoCard;
+        int passes = 0;
+        void take(int place) {
+            if (place == kWaste) waste.pop_back();
+            seen = without(seen, place);
+            if (place == kDraw) draw = kNoCard;
+        }
+    };
+    Sim sim() const {
+        Sim m;
+        m.seen = seen();
+        m.stock = stock_;
+        m.waste = waste_;
+        m.draw = drawSpot() ? draw_ : kNoCard;
+        m.passes = passes_;
+        return m;
+    }
+    // Plays to the end: Kings, then the pair Normal likes best, else the
+    // stock. Worth: pyramid cards taken, and more for a clear pyramid or a win.
+    int rollout(Sim& m) const {
+        for (int guard = 0; guard < 400; ++guard) {
+            m.seen.waste = static_cast<int>(m.waste.size());
+            m.seen.draw = m.draw != kNoCard;
+            const auto av = availIn(m.seen, m.waste, m.draw);
+            int bi = -1, bj = -1, bestScore = -1 << 30;
+            for (size_t i = 0; i < av.size(); ++i) {
+                const int vi = value(av[i].second);
+                if (vi == 13) {
+                    bi = av[i].first, bj = -1, bestScore = 1 << 20;
+                    break;
+                }
+                for (size_t j = i + 1; j < av.size(); ++j) {
+                    if (vi + value(av[j].second) != 13) continue;
+                    const int sc = gain(m.seen, without(without(m.seen, av[j].first), av[i].first));
+                    if (sc > bestScore) bi = av[i].first, bj = av[j].first, bestScore = sc;
+                }
+            }
+            if (bi >= 0) {
+                if (bj >= 0) m.take(bj);
+                m.take(bi);
                 continue;
             }
-            for (size_t j = i + 1; j < av.size() && budget > 0; ++j) {
-                if (vi + value(av[j].second) != 13) continue;
-                const Seen n = without(without(s, av[j].first), av[i].first);
-                best = std::max(best, 20 * (pyramidLeft(s) - pyramidLeft(n)) + lookAhead(n, depth + 1, budget));
+            if (!m.stock.empty()) {
+                const Card c = m.stock.back();
+                m.stock.pop_back();
+                if (drawSpot()) {
+                    if (m.draw != kNoCard) m.waste.push_back(m.draw);
+                    m.draw = c;
+                } else {
+                    m.waste.push_back(c);
+                }
+            } else if (m.passes < maxRedeals() && (!m.waste.empty() || m.draw != kNoCard)) {
+                if (m.draw != kNoCard) m.waste.push_back(m.draw);
+                m.draw = kNoCard;
+                m.stock.assign(m.waste.rbegin(), m.waste.rend());
+                m.waste.clear();
+                ++m.passes;
+            } else {
+                break;
             }
         }
-        return best;
+        const int left = pyramidLeft(m.seen);
+        int v = 10 * (kSlots - left);
+        if (left == 0) v += 100;
+        if (left == 0 && m.stock.empty() && m.waste.empty() && m.draw == kNoCard) v += 200;
+        return v;
     }
 };
 

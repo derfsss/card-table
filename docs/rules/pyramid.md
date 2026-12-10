@@ -78,5 +78,10 @@ King away as soon as it can.
   pair is there.
 - **Normal** makes the pair that takes the most pyramid cards and frees the
   most cards, especially high in the pyramid.
-- **Expert** looks ahead through the pairs it can see (a few thousand
-  positions) and plays towards the line that takes the most pyramid cards.
+- **Expert** tries each pair it could make: it plays the game out to the
+  end ten times the Normal way, with the stock shuffled differently each
+  time, and makes the pair that did best on average.
+
+Over 300 deals of the standard game: Beginner leaves 12.6 cards in the
+pyramid on average, Normal 10.6 and Expert 9.7. With one pass even the
+Expert clears the pyramid in only about one deal in 60.

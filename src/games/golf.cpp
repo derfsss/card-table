@@ -16,7 +16,7 @@ using namespace patience;
 enum Opt { kOptKings, kOptWrap, kOptHoles };
 constexpr int kColumns = 7, kRows = 5, kPar = 45;
 constexpr float kPitch = 100, kLeft = (kScreenW - (kColumns - 1) * kPitch - kCardW) / 2, kTop = 64, kStepY = 34;
-constexpr std::uint64_t kTutorialSeed = 11;
+constexpr std::uint64_t kTutorialSeed = 30;
 
 class Golf : public Chain {
 public:
@@ -40,6 +40,9 @@ public:
         if (holes() > 1 && static_cast<int>(scores_.size()) == holes())
             return std::string(won_ ? "You won! " : "Game over. ") + "Nine holes in " + std::to_string(total()) +
                    " (par is " + std::to_string(kPar) + ").";
+        if (holes() > 1 && done_)
+            return "Game over after " + std::to_string(scores_.size()) + " of 9 holes, with a total of " +
+                   std::to_string(total()) + ".";
         const int left = cardsLeft(slots_);
         if (left == 0) {
             const int st = static_cast<int>(stock_.size());

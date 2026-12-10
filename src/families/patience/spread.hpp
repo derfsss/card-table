@@ -27,7 +27,8 @@ int turnUpFree(std::vector<Slot>& s);
 int cardsLeft(const std::vector<Slot>& s);
 // Zones for the cards still there (ids from 0, the place's index), in order,
 // so that later places (drawn on top) are hit first. selected(i) raises a
-// card; playable(i) false greys a free card out; covered cards are greyed.
+// card; playable(i) false greys a free card out; covered and face-down
+// cards are greyed.
 template <class Sel, class Play>
 void addSlotZones(Scene& sc, const std::vector<Slot>& s, Sel selected, Play playable, int glow = -1) {
     for (size_t i = 0; i < s.size(); ++i) {
@@ -44,7 +45,7 @@ void addSlotZones(Scene& sc, const std::vector<Slot>& s, Sel selected, Play play
         c.card = sl.up ? sl.card : kNoCard;
         c.down = !sl.up;
         const bool free = isFree(s, p);
-        c.dim = sl.up && (!free || !playable(p));
+        c.dim = !sl.up || !free || !playable(p);
         c.sel = selected(p);
         c.glow = p == glow;
         z.cards.push_back(c);
@@ -111,10 +112,13 @@ protected:
     float stockX_ = 0, stockY_ = 0;   // the stock; the waste is to its right
 
 private:
-    static constexpr int kExpertBudget = 4000;
-    // The computer's look-ahead: the longest run of plays from the spread
-    // that it can see (the stock and face-down cards are unknown).
-    int longestRun(std::vector<Slot>& s, Card top, int depth, int& budget, int& firstOut) const;
+    static constexpr int kRollouts = 12;
+    // The Normal player's liking for playing place i: the cards it frees
+    // and the cards that could follow it.
+    int normalScore(const std::vector<Slot>& s, int i) const;
+    // Plays a position out to the end the Normal way; returns its worth
+    // (cards cleared, and more for clearing them all).
+    int rollout(std::vector<Slot>& s, std::vector<Card>& stock, Card top) const;
 };
 
 } // namespace ct::patience

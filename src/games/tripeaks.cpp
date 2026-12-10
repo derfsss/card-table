@@ -13,7 +13,7 @@ using namespace patience;
 enum Opt { kOptWrap, kOptScoring };
 constexpr int kSlots = 28, kFirstBottom = 18;
 constexpr float kPitch = 80, kLeft = (kScreenW - 9 * kPitch - kCardW) / 2, kTop = 70, kStepY = 52;
-constexpr std::uint64_t kTutorialSeed = 5;
+constexpr std::uint64_t kTutorialSeed = 16;
 
 class TriPeaks : public Chain {
 public:

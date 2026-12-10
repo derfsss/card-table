@@ -80,6 +80,12 @@ it for me" in the tutorial. It never sees the stock or the face-down cards.
   even when a card would fit.
 - **Normal** plays the card that leaves the most cards able to follow it,
   and frees face-down cards.
-- **Expert** looks ahead through every run it can make from the cards it
-  can see (a few thousand positions), counting the face-down cards each run
-  would free, and starts the best.
+- **Expert** tries each card it could play: it plays the game out to the
+  end a dozen times the Normal way, with the unknown cards (the stock and
+  any face-down cards) shuffled differently each time, and plays the card
+  that did best on average.
+
+Over 300 deals of the standard game: Beginner leaves 7.5 cards on average
+and clears 2% of deals; Normal and Expert both leave about 1.2 and clear
+47% and 50%. With most cards face down there is little more to see, so the
+Expert is only a little stronger here.

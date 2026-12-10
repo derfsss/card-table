@@ -79,5 +79,11 @@ come in.
 - **Beginner** plays any card that fits, and now and then turns the stock
   even when a card would fit.
 - **Normal** plays the card that leaves the most cards able to follow it.
-- **Expert** looks ahead through every run it can make from the cards it
-  can see (a few thousand positions) and starts the longest.
+- **Expert** tries each card it could play: it plays the game out to the
+  end a dozen times the Normal way, with the unknown cards (the stock and
+  any face-down cards) shuffled differently each time, and plays the card
+  that did best on average.
+
+Over 300 deals of the standard game: Beginner leaves 20.2 cards on the
+table on average, Normal 11.1 and Expert 7.0; Expert clears about one deal
+in 40.
