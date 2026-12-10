@@ -406,6 +406,13 @@ private:
         return e == 0 ? 1 : e == 1 ? 2 : 0;
     }
     bool passOut() const { return setup_.opt(kOptPassing) == 1; }
+public:
+    // Out of cards in the last hand of a game of so many hands.
+    bool seatOut(int s) const override {
+        return handsLimit() > 0 && handNo_ >= handsLimit() && std::find(order_.begin(), order_.end(), s) != order_.end();
+    }
+
+private:
     int handsLimit() const {
         static const int v[] = {0, 5, 10, 1};
         return v[std::clamp(setup_.opt(kOptLength), 0, 3)];

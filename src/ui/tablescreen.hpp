@@ -33,8 +33,11 @@ private:
     void drawTags(const Scene& sc);
     void drawTracks(const Scene& sc);
     void drawSidebar(const Scene& sc);
-    // The end-of-hand box; true when it is closed.
-    bool drawPause(double dt);
+    // The end-of-hand box: 0 while open, 1 Continue, 2 Skip to the end.
+    int drawPause(double dt);
+    int pauseButtons(float y, float h);
+    // Nobody at the screen can play again (out of the game): computers play on.
+    bool onlyComputersLeft() const;
     void drawLog();
     float drawTopStrip(); // the header; returns where the strip's left part ends
     void drawPrompt(const std::string& prompt, float left, float right);
@@ -66,6 +69,7 @@ private:
     int coverFor_ = -1;      // hot-seat: waiting for this seat to take the screen
     int lastShownPause_ = 0; // pauseId already shown
     bool showPause_ = false;
+    bool skipping_ = false; // playing the rest out at once (Skip to the end)
     std::string pauseText_, pauseAfter_;
     std::vector<PauseRow> pauseRows_;
     std::shared_ptr<const Match> pauseTable_; // the finished hand, drawn behind the box

@@ -537,6 +537,11 @@ private:
         return s;
     }
     bool isOut(int s) const { return std::find(out_.begin(), out_.end(), s) != out_.end(); }
+
+public:
+    bool seatOut(int s) const override { return dealNo_ >= dealsLimit() && isOut(s); } // safe in the last deal
+
+private:
     int lastPlace(int s) const {
         for (size_t i = 0; i < lastOrder_.size(); ++i)
             if (lastOrder_[i] == s) return static_cast<int>(i);

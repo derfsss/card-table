@@ -122,6 +122,14 @@ In the solitaire games you can also drag cards: press on a card, move it,
 and let go where it goes. Clicking the card, then clicking where it goes,
 works too.
 
+At the end of each hand a box shows the scores over the hand just played;
+press **Continue** (or Enter) for the next deal. In the poker games it shows
+each hand that was shown at the showdown as cards: the ones that make the
+hand first and outlined in gold, then the rest, with the winner's row
+highlighted. If you are out of the game (out of chips, knocked out) while the
+computer players play on, **Skip to the end** plays the rest at once and
+shows the result.
+
 When two or more people play at one screen, a cover asks everyone else to
 look away before each person's turn.
 
@@ -267,6 +275,7 @@ The program also has options for testing:
 | `--play GAME SEED [PLAYERS]` | Play straight away against computer players |
 | `--tutorial GAME [N]` | Start the tutorial, pressing Next or Do it for me N times |
 | `--shot FILE SECONDS` | Save a screenshot (BMP) after SECONDS and quit |
+| `--mouse "STEPS"` | Scripted mouse, one step a frame: `m X Y` move, `d X Y` press, `u X Y` release, `w SECONDS` wait (logical 1280 x 720 positions) |
 | `--prefs FOLDER` | Keep the saves and settings folders in FOLDER |
 
 ### Project layout

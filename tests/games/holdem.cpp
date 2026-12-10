@@ -107,6 +107,7 @@ void holdemTests() {
         CHECK(pauseAll(*m).find("A wins the main pot (300) with a pair of Aces") != std::string::npos);
         CHECK(pauseAll(*m).find("B wins side pot 1 (400) with a pair of Kings") != std::string::npos);
         CHECK(pauseAll(*m).find("C is out") != std::string::npos);
+        CHECK(m->seatOut(2) && !m->seatOut(0) && !m->seatOut(1)); // C never plays again
         CHECK(!m->over());
         CHECK(m->standings().back() == 2);
     }

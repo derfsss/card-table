@@ -279,6 +279,11 @@ private:
     std::vector<std::vector<Card>> hands_; // in the order they are offered
     std::vector<int> knownBy_;             // per card: the seat that gave it to its holder (-1: nobody)
     std::vector<int> out_;                 // seats that are safe, in order
+
+public:
+    bool seatOut(int s) const override { return std::find(out_.begin(), out_.end(), s) != out_.end(); }
+
+private:
     std::vector<Card> lastPair_;
     int pairCount_ = 0;
     Card lastDrawn_ = kNoCard;

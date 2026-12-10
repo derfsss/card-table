@@ -337,6 +337,11 @@ private:
     std::vector<int> won_, outHand_, actors_;
     std::vector<long long> lastValue_;
     std::vector<bool> out_, dog_;
+
+public:
+    bool seatOut(int s) const override { return out_[static_cast<size_t>(s)]; }
+
+private:
     std::vector<Card> stock_;
     Card turnUp_ = kNoCard;
     Phase phase_ = kPlaying;

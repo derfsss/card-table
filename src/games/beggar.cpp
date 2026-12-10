@@ -293,6 +293,11 @@ private:
     std::vector<int> unknown_;             // per pile: how many cards from the top are still unseen from the deal
     std::vector<Card> centre_;             // bottom first
     std::vector<int> out_;                 // in the order they went out
+
+public:
+    bool seatOut(int s) const override { return std::find(out_.begin(), out_.end(), s) != out_.end(); }
+
+private:
     Phase phase_ = kPlaying;
     int turn_ = 0;
     int owed_ = 0, payee_ = -1;

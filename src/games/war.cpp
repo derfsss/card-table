@@ -287,6 +287,11 @@ private:
     }
     const std::vector<Card>& pile(int s) const { return piles_[static_cast<size_t>(s)]; }
     bool isOut(int s) const { return std::find(out_.begin(), out_.end(), s) != out_.end(); }
+
+public:
+    bool seatOut(int s) const override { return isOut(s); }
+
+private:
     int held(int s) const { return static_cast<int>(pile(s).size()); }
     bool mustTurn(int s) const {
         return phase_ == kPlaying && in_[static_cast<size_t>(s)] && !done_[static_cast<size_t>(s)] && !pile(s).empty();

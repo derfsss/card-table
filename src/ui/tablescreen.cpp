@@ -297,6 +297,30 @@ void TableScreen::undo() {
 }
 
 void TableScreen::runComputers(double dt) {
+    if (skipping_) {
+        // Only computers left: play on as fast as possible, a slice of time a
+        // frame so the screen stays alive, with no boxes between hands.
+        const Uint64 start = SDL_GetTicks();
+        while (!m_->over() && SDL_GetTicks() - start < 30) {
+            int who = -1;
+            for (int s : m_->waitingOn())
+                if (m_->setup().seats[static_cast<size_t>(s)].ai) {
+                    who = s;
+                    break;
+                }
+            if (who < 0) break;
+            const SeatSetup& seat = m_->setup().seats[static_cast<size_t>(who)];
+            auto h = m_->hiddenCopy(who, hideRng_);
+            const auto before = m_->history().size();
+            applyAction(h->aiAction(who, seat.level, aiRng_));
+            if (m_->history().size() == before) break;
+            showPause_ = false;
+            pauseTable_.reset();
+        }
+        soundCard_ = soundTurn_ = false;
+        if (m_->over() || !onlyComputersLeft()) skipping_ = false;
+        return;
+    }
     aiWait_ -= dt;
     if (aiWait_ > 0) return;
     if (tutorial_ && !tutorialHidden_) {
@@ -412,23 +436,30 @@ void TableScreen::drawOneCard(const SceneCard& c, const Rect& r, bool hovered) {
     else if (hovered) cardRing(g, r.x, r.y, r.w, r.h, 2, Color{255, 255, 200, 230});
 }
 
-bool TableScreen::drawPause(double dt) {
+int TableScreen::drawPause(double dt) {
     auto& g = app_.gfx;
-    auto& in = app_.in;
     pauseTimer_ += dt;
     const std::string head = asciiText(pauseText_);
-    const auto closed = [&](float py, float ph) {
-        return g.button(in, kScreenW / 2 - 80, py + ph - 52, 160, 38, "Continue") || in.enter || summaryClosesItself();
-    };
+    const std::string after = asciiText(pauseAfter_);
+    // One size for the whole match, so the box and its buttons stay put from
+    // hand to hand; what is inside moves. Games with card rows get a bigger one.
+    const bool big = m_->cardSummaries();
+    const float bw = big ? 920 : 640, pad = 30, tw = bw - 2 * pad, bx = kScreenW / 2 - bw / 2;
+    const float btnH = 38, footer = btnH + 34; // the buttons along the bottom
+    float bh = big ? 540 : 480;
+    // Text only: one column, centred in the box (a very long one makes it taller).
     if (pauseRows_.empty()) {
-        const float h = g.textWrapped(head, 0, 0, 520, kText, Font::Normal, false);
-        const float ph = h + 100, py = (kScreenH - ph) / 2;
-        g.panel(kScreenW / 2 - 300, py, 600, ph, Color{12, 34, 20, 245}, kGold);
-        g.textWrapped(head, kScreenW / 2 - 260, py + 24, 520, kText, Font::Normal);
-        return closed(py, ph);
+        const float colW = std::min(tw, 560.0f);
+        const float h = g.textWrapped(head, 0, 0, colW, kText, Font::Normal, false);
+        bh = std::max(bh, std::min(kScreenH - 20, h + 48 + footer));
+        const float by = (kScreenH - bh) / 2;
+        g.panel(bx, by, bw, bh, Color{12, 34, 20, 245}, kGold);
+        const float room = bh - footer - 24;
+        g.textWrapped(head, kScreenW / 2 - colW / 2, by + 24 + std::max(0.0f, (room - h) / 2), colW, kText, Font::Normal);
+        return pauseButtons(by + bh - btnH - 20, btnH);
     }
     // Card rows: name, the scoring cards (lit), a gap, the rest, the hand.
-    const float pad = 30, gap = 18, space = 4;
+    const float gap = 18, space = 4;
     float nameW = 0, handW = 0;
     size_t most = 0;
     for (const PauseRow& r : pauseRows_) {
@@ -437,43 +468,44 @@ bool TableScreen::drawPause(double dt) {
         most = std::max(most, r.lit.size() + r.rest.size());
     }
     nameW += 16;
-    handW += 8;
-    const auto rowsWidth = [&](float scale) {
-        return nameW + static_cast<float>(most) * (kCardW * scale + space) + gap + 12 + handW + 20;
-    };
-    const float maxW = kScreenW - 40;
-    float scale = 0.6f;
-    const float bw = std::clamp(rowsWidth(scale) + 2 * pad, 600.0f, maxW);
-    const float tw = bw - 2 * pad, bx = kScreenW / 2 - bw / 2;
     const float headH = g.textWrapped(head, 0, 0, tw, kGold, Font::Normal, false);
     // The text after the rows: one column, or two (results | chips) when tall.
-    const std::string after = asciiText(pauseAfter_);
     std::string left = after, right;
     float afterH = g.textWrapped(after, 0, 0, tw, kText, Font::Normal, false);
     const size_t cut = after.find("\n\n");
-    const float rowsFull = static_cast<float>(pauseRows_.size()) * (kCardH * scale + 12);
-    if (headH + rowsFull + afterH + 120 > kScreenH - 20 && cut != std::string::npos) {
+    float room = bh - footer - 24 - headH - 14 - 10;
+    const float rows = static_cast<float>(pauseRows_.size());
+    if (rows * (kCardH * 0.6f + 12) + afterH > room && cut != std::string::npos) {
         left = after.substr(0, cut);
         right = after.substr(cut + 2);
         afterH = std::max(g.textWrapped(left, 0, 0, tw / 2 - 10, kText, Font::Normal, false),
                           g.textWrapped(right, 0, 0, tw / 2 - 10, kText, Font::Normal, false));
     }
-    // Smaller cards when the rows still don't fit.
-    const float roomRows = kScreenH - 20 - (headH + afterH + 120);
-    scale = std::clamp(roomRows / static_cast<float>(pauseRows_.size()) / 100 - 0.12f, 0.35f, 0.6f);
+    // Smaller cards when the rows still don't fit, or are too wide.
+    float scale = std::clamp((room - afterH) / rows / 100 - 0.12f, 0.35f, 0.6f);
+    const float wide = (tw - nameW - gap - 12 - handW) / (static_cast<float>(most) * (kCardW + space));
+    scale = std::max(0.35f, std::min(scale, wide));
     const float cw = kCardW * scale, ch = kCardH * scale, rowH = ch + 12;
-    const float ph = headH + static_cast<float>(pauseRows_.size()) * rowH + afterH + 120;
-    const float py = std::max(10.0f, (kScreenH - ph) / 2);
-    g.panel(bx, py, bw, ph, Color{12, 34, 20, 245}, kGold);
-    g.textWrapped(head, bx + pad, py + 20, tw, kGold, Font::Normal);
-    float y = py + 20 + headH + 10;
+    // A showdown too big even with small cards makes the box taller.
+    if (const float over = rows * rowH + 10 + afterH - room; over > 0) {
+        bh = std::min(kScreenH - 10, bh + over);
+        room += over;
+    }
+    const float by = (kScreenH - bh) / 2;
+    g.panel(bx, by, bw, bh, Color{12, 34, 20, 245}, kGold);
+    g.textWrapped(head, bx + pad, by + 20, tw, kGold, Font::Normal);
+    // The rows and the text below them, centred in the space left.
+    const float block = rows * rowH + 10 + afterH;
+    float y = by + 20 + headH + 14 + std::max(0.0f, (room - block) / 2);
     const float lh = g.lineHeight(Font::Normal);
+    const float rowsW = nameW + static_cast<float>(most) * (cw + space) + gap + 12 + handW;
+    const float rx = bx + pad + std::max(0.0f, (tw - rowsW) / 2);
     for (const PauseRow& r : pauseRows_) {
-        if (r.win) g.panel(bx + pad - 10, y - 4, tw + 20, rowH - 4, Color{70, 52, 10, 220}, kGold);
+        if (r.win) g.panel(rx - 10, y - 4, rowsW + 20, rowH - 4, Color{70, 52, 10, 220}, kGold);
         const Color tc = r.win ? kGold : kText;
         const float ty = y + (ch - lh) / 2;
-        g.text(asciiText(r.name), bx + pad, ty, tc, Font::Normal);
-        float x = bx + pad + nameW;
+        g.text(asciiText(r.name), rx, ty, tc, Font::Normal);
+        float x = rx + nameW;
         for (Card c : r.lit) {
             fillRounded(g, x + 1, y + 2, cw, ch, cardRadius(cw), Color{0, 0, 0, 50});
             drawCard(g, c, true, x, y, cw, ch);
@@ -486,18 +518,33 @@ bool TableScreen::drawPause(double dt) {
             drawCard(g, c, true, x, y, cw, ch);
             x += cw + space;
         }
-        const float hx = bx + pad + nameW + static_cast<float>(most) * (cw + space) + gap + 12;
-        g.text(asciiText(r.text), hx, ty, tc, Font::Normal);
+        g.text(asciiText(r.text), rx + nameW + static_cast<float>(most) * (cw + space) + gap + 12, ty, tc, Font::Normal);
         y += rowH;
     }
-    y += 8;
+    y += 10;
     if (right.empty()) {
         g.textWrapped(left, bx + pad, y, tw, kText, Font::Normal);
     } else {
         g.textWrapped(left, bx + pad, y, tw / 2 - 10, kText, Font::Normal);
         g.textWrapped(right, bx + pad + tw / 2 + 10, y, tw / 2 - 10, kText, Font::Normal);
     }
-    return closed(py, ph);
+    return pauseButtons(by + bh - btnH - 20, btnH);
+}
+
+int TableScreen::pauseButtons(float y, float h) {
+    auto& g = app_.gfx;
+    auto& in = app_.in;
+    // Continue always in the middle; Skip beside it once only computers play on.
+    if (g.button(in, kScreenW / 2 - 80, y, 160, h, "Continue") || in.enter || summaryClosesItself()) return 1;
+    if (onlyComputersLeft() && g.button(in, kScreenW / 2 + 100, y, 200, h, "Skip to the end")) return 2;
+    return 0;
+}
+
+bool TableScreen::onlyComputersLeft() const {
+    if (tutorial_ || m_->over() || humanSeats() == 0) return false;
+    for (int s = 0; s < m_->seats(); ++s)
+        if (!m_->setup().seats[static_cast<size_t>(s)].ai && !m_->seatOut(s)) return false;
+    return true;
 }
 
 void TableScreen::drawTags(const Scene& sc) {
@@ -743,6 +790,7 @@ bool TableScreen::frame(double dt) {
         showMenu_ = true;
     }
     if (topButton("Rules")) showRules_ = true;
+    if (!skipping_ && !showPause_ && onlyComputersLeft() && topButton("Skip to the end")) skipping_ = true;
     if (solo) {
         if (topButton("Undo", !m_->history().empty())) undo();
         if (topButton(showInfo_ ? "Hide info" : "Info")) showInfo_ = !showInfo_;
@@ -853,9 +901,10 @@ bool TableScreen::frame(double dt) {
             return false;
         }
     } else if (showPause_) {
-        if (drawPause(dt)) {
+        if (const int closed = drawPause(dt)) {
             showPause_ = false;
             pauseTable_.reset();
+            if (closed == 2) skipping_ = true;
             aiWait_ = aiDelay(app_.settings.aiSpeed);
             const int before = viewer_;
             chooseViewer();
@@ -881,11 +930,19 @@ bool TableScreen::frame(double dt) {
             ry = std::max(ry, 222 + h + 16);
         }
         if (!solo) {
-            int place = 1;
-            for (int s : m_->standings()) {
-                g.textCentered(std::to_string(place++) + ".  " + m_->seatName(s), kScreenW / 2, ry, kText, Font::Normal);
-                ry += 24;
-                if (ry > 420) break;
+            // A column of places (right-aligned) and one of names (left-aligned),
+            // centred together.
+            const auto st = m_->standings();
+            float numW = 0, nameW = 0;
+            for (size_t i = 0; i < st.size(); ++i) {
+                numW = std::max(numW, g.textWidth(std::to_string(i + 1) + ".", Font::Normal));
+                nameW = std::max(nameW, g.textWidth(asciiText(m_->seatName(st[i])), Font::Normal));
+            }
+            const float colGap = 12, lx = kScreenW / 2 - (numW + colGap + nameW) / 2;
+            for (size_t i = 0; i < st.size() && ry <= 420; ++i, ry += 24) {
+                const std::string num = std::to_string(i + 1) + ".";
+                g.text(num, lx + numW - g.textWidth(num, Font::Normal), ry, kText, Font::Normal);
+                g.text(asciiText(m_->seatName(st[i])), lx + numW + colGap, ry, kText, Font::Normal);
             }
         }
         if (g.button(in, kScreenW / 2 - 250, 430, 160, 40, "Play again")) {

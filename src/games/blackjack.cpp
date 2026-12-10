@@ -549,6 +549,11 @@ private:
     std::vector<std::vector<Hand>> hands_;
     std::vector<int> chips_, pending_, ready_, insurance_, net_, outOrder_;
     std::vector<int> insureDecided_, out_; // flags
+
+public:
+    bool seatOut(int s) const override { return at(out_, s) != 0; }
+
+private:
     Phase phase_ = kBetting;
     int round_ = 0, turn_ = 0, handIdx_ = 0;
     bool holeShown_ = false;

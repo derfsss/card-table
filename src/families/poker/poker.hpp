@@ -96,6 +96,8 @@ public:
     std::vector<int> standings() const override { return chips::standingsByChips(chips_, outOrder_); }
     std::string resultText() const override { return chips::resultByChips(*this, chips_, outOrder_); }
     PickResult pick(int viewer, std::vector<Pick>& sel, const Pick& p) const override;
+    bool seatOut(int s) const override { return at(out_, s) != 0; }
+    bool cardSummaries() const override { return true; }
 
 protected:
     PokerMatch(const Setup& s, Betting b, int startChips);

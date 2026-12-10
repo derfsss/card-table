@@ -245,6 +245,13 @@ public:
     // A click by `viewer`: may change the selection, may give an action.
     virtual PickResult pick(int viewer, std::vector<Pick>& sel, const Pick& p) const = 0;
 
+    // True when `seat` will not act again in this match (out of chips, knocked
+    // out, safe in the last deal): with only computers left the screen
+    // offers to play the rest out at once.
+    virtual bool seatOut(int) const { return false; }
+    // End-of-hand boxes with rows of cards (poker): the screen's box is big.
+    virtual bool cardSummaries() const { return false; }
+
     // Every legal action for a seat, where the game can list them (used by
     // tests and simple computer players; may be empty for games with too
     // many, which then must make aiAction cover everything).
