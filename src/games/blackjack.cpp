@@ -283,7 +283,7 @@ public:
         Zone shoe;
         shoe.id = kZoneShoe;
         shoe.lay = Lay::Pile;
-        shoe.x = 905;
+        shoe.x = 1070; // right of the upper-right seat's hands
         shoe.y = 120;
         shoe.label = "Shoe";
         shoe.showEmpty = true;
@@ -294,7 +294,7 @@ public:
         Zone disc;
         disc.id = kZoneDiscards;
         disc.lay = Lay::Pile;
-        disc.x = 1000;
+        disc.x = 1160;
         disc.y = 120;
         disc.label = "Used";
         disc.showEmpty = true;
@@ -322,7 +322,8 @@ public:
             }
             const auto& hs = at(hands_, s);
             const int k = std::max(1, static_cast<int>(hs.size()));
-            const float slot = me ? std::min(340.0f, 900.0f / static_cast<float>(k)) : std::min(200.0f, 440.0f / static_cast<float>(k));
+            // The viewer's hands keep clear of the name plate at the bottom left.
+            const float slot = me ? std::min(340.0f, 700.0f / static_cast<float>(k)) : std::min(200.0f, 440.0f / static_cast<float>(k));
             const float handW = slot - (me ? 24 : 10);
             for (int h = 0; h < k; ++h) {
                 Zone z;
@@ -530,7 +531,8 @@ protected:
         if (dealer_.size() > 1 && !holeShown_) slots.push_back(&dealer_[1]);
         shuffleSlots(slots, rng);
         // Other players' bets are secret until everyone has bet: any bet
-        // they could afford. (Their insurance choice likewise.)
+        // they could afford, other than the real one. (Insurance choices are
+        // announced as they are made, so there is nothing to hide there.)
         for (int s = 0; s < seats(); ++s) {
             if (s == seat) continue;
             if (phase_ == kBetting && at(pending_, s) > 0) {
@@ -683,7 +685,6 @@ private:
             rng_.shuffle(shoe_);
             say("The cut card is out: the dealer shuffles the shoe.");
         }
-        std::ostringstream bets;
         for (int s = 0; s < n; ++s) {
             at(hands_, s).clear();
             at(insurance_, s) = 0;

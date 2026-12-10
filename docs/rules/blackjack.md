@@ -104,6 +104,9 @@ they went out.
 
 - **Bets** are fixed amounts (10 to 500), as buttons; pagat leaves the
   table limits to the casino.
+- **Secret bets:** in a casino the bets lie on the table for all to see;
+  in Card Table everyone chooses at the same time, and the bets are shown
+  when the cards are dealt.
 - **Splitting** needs two cards of the same rank (two Kings, not a King and
   a Queen), as in many casinos.
 - **Surrender** and side bets other than insurance are not offered.
