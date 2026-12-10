@@ -187,6 +187,12 @@ bool hasDraw(const std::vector<Card>& mine, const std::vector<Card>& all) {
     return false;
 }
 
+std::string shortCards(const std::vector<Card>& cs) {
+    std::string s;
+    for (Card c : cs) s += (s.empty() ? "" : " ") + shortName(c);
+    return s;
+}
+
 // ---- Options --------------------------------------------------------------------------
 
 OptionDef bettingOption(int def) {
@@ -569,9 +575,9 @@ void PokerMatch::showdown() {
         if (!inHand(s)) continue;
         at(shown_, s) = 1;
         at(value, s) = showdownValue(s);
-        const std::string cards = listCards(shownCards(s));
-        note(seatName(s) + " shows " + cards + ": " + handName(at(value, s)) + ".");
-        sum << seatName(s) << ": " << cards << " - " << handName(at(value, s)) << "\n";
+        const std::vector<Card> cs = shownCards(s);
+        note(seatName(s) + " shows " + listCards(cs) + ": " + handName(at(value, s)) + ".");
+        sum << seatName(s) << ": " << summaryCards(cs) << " - " << handName(at(value, s)) << "\n";
     }
     sum << "\n";
     const auto pots = sidePots();

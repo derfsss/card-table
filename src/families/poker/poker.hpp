@@ -48,6 +48,8 @@ int bestOmaha(const std::vector<Card>& hole, const std::vector<Card>& board);
 int chenScore(Card a, Card b);
 // Four to a flush or an open-ended straight among `all`, using one of `mine`.
 bool hasDraw(const std::vector<Card>& mine, const std::vector<Card>& all);
+// "QD 10S 2C": short card names, for summaries.
+std::string shortCards(const std::vector<Card>& cs);
 
 // ---- Options shared by the poker games -----------------------------------------------
 
@@ -102,6 +104,9 @@ protected:
     // The value of seat s's hand at the showdown, and the cards it shows.
     virtual int showdownValue(int s) const = 0;
     virtual std::vector<Card> shownCards(int s) const { return at(holes_, s); }
+    // A hand's cards in the end-of-hand summary (short forms keep a big
+    // table's summary on the screen).
+    virtual std::string summaryCards(const std::vector<Card>& cs) const { return listCards(cs); }
     // Lines of the showdown summary before the hands ("Board: ...\n\n").
     virtual std::string showdownHeader() const { return ""; }
     // A line for the end-of-hand summary about the next hand ("\nThe blinds go up...").
