@@ -158,6 +158,31 @@ void holdemTests() {
         CHECK(e->resultText() == "A wins with 2000 chips!");
     }
 
+    // ---- The Betting option (added last, so old saves still load) ----------------------
+    {
+        CHECK(g.options.size() == 4 && g.options[3].key == "betting" && g.options[3].def == 0);
+        Setup s = testSetup(g, 2, 1);
+        s.options[3] = 2; // fixed limit: 20 before the flop and on it, 40 on the turn and river
+        auto m = deal(s, {{C(kAce, kSpades), C(kAce, kHearts)}, {C(kKing, kSpades), C(kKing, kHearts)}}, dryBoard, 0);
+        CHECK(m->isLegal({kRaise, 0, {40}}) && !m->isLegal({kRaise, 0, {60}}) && !m->isLegal({kRaise, 0, {1000}}));
+        CHECK(m->apply({kCall, 0, {}}) && m->apply({kCheck, 1, {}}));
+        CHECK(m->isLegal({kRaise, 1, {20}}) && !m->isLegal({kRaise, 1, {40}}));
+        CHECK(m->apply({kCheck, 1, {}}) && m->apply({kCheck, 0, {}}));
+        CHECK(m->isLegal({kRaise, 1, {40}}) && !m->isLegal({kRaise, 1, {20}}));
+        s.options[3] = 1; // pot limit: the dealer may raise to at most 20 + 30 + 10
+        auto p = deal(s, {{C(kAce, kSpades), C(kAce, kHearts)}, {C(kKing, kSpades), C(kKing, kHearts)}}, dryBoard, 0);
+        CHECK(p->isLegal({kRaise, 0, {60}}) && !p->isLegal({kRaise, 0, {61}}));
+        // A save from before the option (three options) still loads, as no limit.
+        Setup old = testSetup(g, 3, 9);
+        old.options.resize(3);
+        auto o = createMatch(old);
+        const Action last = o->legalActions(o->waitingOn()[0]).back();
+        CHECK(last.type == kRaise && last.args[0] == 1000); // all in: no limit
+        CHECK(o->apply(last));
+        auto back = loadMatch(saveMatch(*o));
+        CHECK(back && saveMatch(*back) == saveMatch(*o));
+    }
+
     // ---- Rising blinds and a set number of hands ------------------------------------------
     {
         Setup s = testSetup(g, 2, 1);

@@ -2,6 +2,8 @@
 // Chips are plain integers. Small helpers both games use, and the
 // test-only constructors that build a position by hand for the rule checks
 // in tests/games/<id>.cpp.
+// The poker games (Hold'em, Omaha, Stud, Draw) share their engine in
+// families/poker/poker.hpp.
 #pragma once
 #include <memory>
 #include <string>
