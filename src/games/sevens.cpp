@@ -41,6 +41,7 @@ public:
         lastLeft_.assign(static_cast<size_t>(n), 0);
         hands_ = p.hands;
         hands_.resize(static_cast<size_t>(n));
+        void_.assign(static_cast<size_t>(n), {});
         lo_.fill(0);
         hi_.fill(0);
         for (Card c : p.layout) place(c);
@@ -265,6 +266,10 @@ protected:
         const int n = seats();
         if (a.type == kPass) {
             ++passRun_;
+            // A forced pass shows the seat holds none of the playable cards.
+            if (mustPlay())
+                for (Card c = 0; c < 52; ++c)
+                    if (fits(c) && !hasCard(void_[static_cast<size_t>(a.seat)], c)) void_[static_cast<size_t>(a.seat)].push_back(c);
             if (chips()) {
                 --scores_[static_cast<size_t>(a.seat)];
                 ++pot_;
@@ -290,16 +295,44 @@ protected:
     }
 
     void hideFrom(int seat, tabletop::Rng& rng) override {
-        std::vector<Card*> slots;
-        for (int s = 0; s < seats(); ++s) {
+        // The other hands are dealt again at random, keeping what everyone
+        // knows: a player who had to pass holds none of the cards that were
+        // playable then (cards never come back into a hand).
+        const int n = seats();
+        std::vector<Card> pool;
+        std::vector<int> room(static_cast<size_t>(n), 0);
+        for (int s = 0; s < n; ++s) {
             if (s == seat) continue;
-            for (Card& c : hands_[static_cast<size_t>(s)]) slots.push_back(&c);
+            auto& h = hands_[static_cast<size_t>(s)];
+            room[static_cast<size_t>(s)] = static_cast<int>(h.size());
+            pool.insert(pool.end(), h.begin(), h.end());
+            h.clear();
         }
-        shuffleSlots(slots, rng);
+        rng.shuffle(pool);
+        // The cards with the fewest possible owners first.
+        auto owners = [&](Card c) {
+            int k = 0;
+            for (int s = 0; s < n; ++s) k += s != seat && !hasCard(void_[static_cast<size_t>(s)], c);
+            return k;
+        };
+        std::stable_sort(pool.begin(), pool.end(), [&](Card a, Card b) { return owners(a) < owners(b); });
+        for (Card c : pool) {
+            std::vector<int> ok, any;
+            for (int s = 0; s < n; ++s) {
+                if (s == seat || room[static_cast<size_t>(s)] == 0) continue;
+                any.push_back(s);
+                if (!hasCard(void_[static_cast<size_t>(s)], c)) ok.push_back(s);
+            }
+            const auto& from = ok.empty() ? any : ok;
+            const int to = from[static_cast<size_t>(rng.below(static_cast<int>(from.size())))];
+            hands_[static_cast<size_t>(to)].push_back(c);
+            --room[static_cast<size_t>(to)];
+        }
     }
 
 private:
     std::vector<std::vector<Card>> hands_;
+    std::vector<std::vector<Card>> void_; // per seat: cards it is known not to hold
     std::vector<int> scores_, lastLeft_;
     std::array<int, 4> lo_{}, hi_{}; // per suit: the ends of the row (0: not started)
     Phase phase_ = kPlaying;
@@ -377,6 +410,7 @@ private:
         std::vector<Card> deck = makeDeck();
         rng_.shuffle(deck);
         hands_.assign(static_cast<size_t>(n), {});
+        void_.assign(static_cast<size_t>(n), {});
         for (size_t i = 0; i < deck.size(); ++i) hands_[static_cast<size_t>((dealer_ + 1 + static_cast<int>(i)) % n)].push_back(deck[i]);
         note("Hand " + std::to_string(handNo_) + ": " + seatName(dealer_) + " deals.");
         if (chips()) {
@@ -492,7 +526,7 @@ private:
         base.log_.clear();
         base.history_.clear();
         base.quiet_ = true;
-        const int sims = std::max(6, 72 / static_cast<int>(cands.size()));
+        const int sims = std::max(24, 320 / static_cast<int>(cands.size()));
         std::vector<Sevens> deals;
         for (int k = 0; k < sims; ++k) {
             deals.push_back(base);
@@ -511,7 +545,7 @@ private:
                 while (sim.phase_ == kPlaying && sim.handNo_ == hand && ++guard < 600) sim.step(sim.heuristicAction(sim.turn_));
                 const int left = sim.lastLeft_[static_cast<size_t>(seat)];
                 if (sim.chips()) total += (sim.scores_[static_cast<size_t>(seat)] - before) * 10;
-                else total += -left * 10 + (left == 0 ? 30 : 0);
+                else total += left == 0 ? 100 : -left * 3;
             }
             if (total > bestValue) best = a, bestValue = total;
         }

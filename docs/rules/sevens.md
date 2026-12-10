@@ -80,5 +80,7 @@ chips wins.
   suit, and holds back the ones that would only open the way for others
   (passing instead, when passing is allowed and its hand is still long).
 - **Expert** tries each possible move against the same guesses at the hidden
-  hands, plays the rest of the hand out with Normal players, and picks the
-  move that leaves it with the fewest cards (or the most chips).
+  hands (remembering that a player who had to pass holds none of the cards
+  that were playable then), plays the rest of the hand out with Normal
+  players, and picks the move that most often goes out first (or wins the
+  most chips).
