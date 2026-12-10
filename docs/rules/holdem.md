@@ -1,6 +1,6 @@
 # Texas Hold'em
 
-Source: no-limit Texas Hold'em as described on pagat.com
+Source: Texas Hold'em as described on pagat.com
 (<https://www.pagat.com/poker/variants/texasholdem.html>), with the
 general poker rules there (<https://www.pagat.com/poker/rules/>) for hand
 ranks, betting and side pots, and the options below. Card Table's own
@@ -56,9 +56,18 @@ On your turn you may:
 - **call:** put in enough to match the highest bet in this round;
 - **bet or raise:** put in more than that.
 
-This is **no-limit**: a bet is at least the big blind, and a raise must be
-at least as big as the last bet or raise in this round, up to all your
-chips. A player may always go **all in** with every chip they have, even
+By default this is **no limit**: a bet is at least the big blind, and a
+raise must be at least as big as the last bet or raise in this round, up
+to all your chips. Two other ways of betting are options:
+
+- **Pot limit:** as no limit, but a bet or raise may be at most the pot,
+  counting the call first (raise to: the bet to call plus the whole pot
+  after calling).
+- **Fixed limit:** every bet and raise is a set amount: the big blind
+  (20) before the flop and on it, twice that (40) on the turn and the
+  river. A round has at most a bet and three raises (the big blind counts
+  as the bet before the flop).
+ A player may always go **all in** with every chip they have, even
 if that is less than a full raise or a full call. An all-in raise smaller
 than a full raise does not let players who have already acted raise again:
 they may only call or fold.
@@ -94,6 +103,7 @@ lower).
 | Blinds | **Fixed** (10 and 20), double every 10 hands, double every 5 hands | Rising blinds, as in a tournament |
 | Game length | **Until one player has all the chips**, 20 hands, 50 hands, 100 hands | When the game ends |
 | Starting chips | **1000**, 2000, 500 | Everyone's chips at the start |
+| Betting | **No limit**, pot limit, fixed limit | How much may be bet (see Play) |
 
 ## Departures from pagat.com
 
@@ -103,6 +113,8 @@ lower).
   cards; nobody gives up a hand unseen.
 - **Bets** are made with buttons for a minimum raise, half the pot, the
   pot and all in (see below), not any amount at all.
+- **Short all-in raises:** in fixed limit too, only a full raise lets
+  players who have already acted raise again.
 - **Dead button and missed blinds:** when a player goes out, the button
   simply moves to the next player who still has chips.
 
@@ -114,7 +126,8 @@ lower).
   bet buttons: **Bet** or **Min raise** (the smallest allowed), **Half
   pot** and **Pot** (a raise of half or all of the pot, counting your
   call), and **All in**. Each button shows the total your bet will come
-  to.
+  to. In pot limit the largest button is the pot; in fixed limit there is
+  one **Bet** or **Raise** button for the set amount.
 - The **name plates** show each player's chips, their bet in this round,
   the dealer (D) and the blinds (SB, BB), and who has folded or is all in.
 - The box at the top left shows the hand number, the blinds, the pot and
