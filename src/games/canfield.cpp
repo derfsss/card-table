@@ -4,7 +4,7 @@
 // The stock is turned three at a time with no limit on passes.
 #include <algorithm>
 
-#include "families/patience/patience.hpp"
+#include "families/solosearch/solosearch.hpp"
 #include "games/games.hpp"
 
 namespace ct {
@@ -12,7 +12,7 @@ namespace ct {
 namespace {
 
 using namespace solitaire;
-using patience::Patience;
+using solosearch::Searching;
 
 enum Opt { kOptDraw, kOptPasses, kOptScoring };
 
@@ -23,9 +23,9 @@ constexpr float kPitch = 100, kLeft = (kScreenW - 6 * kPitch - kCardW) / 2, kTop
 // One rank lower, a 2 going down to the Ace and the Ace to the King.
 int below(int r) { return r == 1 ? kKing : r - 1; }
 
-class Canfield : public Patience {
+class Canfield : public Searching {
 public:
-    explicit Canfield(const Setup& s) : Patience(s) {
+    explicit Canfield(const Setup& s) : Searching(s) {
         std::vector<Card> deck = makeDeck();
         rng_.shuffle(deck);
         piles_.resize(kFirstColumn + kColumns);
@@ -64,14 +64,14 @@ public:
     std::unique_ptr<Match> clone() const override { return std::make_unique<Canfield>(*this); }
 
     Scene scene(int viewer, const std::vector<Pick>& sel) const override {
-        Scene sc = Patience::scene(viewer, sel);
+        Scene sc = Searching::scene(viewer, sel);
         for (Zone& z : sc.zones)
             if (z.id == kReserve) z.label = "Reserve";
         return sc;
     }
 
 protected:
-    std::unique_ptr<Patience> copy() const override { return std::make_unique<Canfield>(*this); }
+    std::unique_ptr<Searching> copy() const override { return std::make_unique<Canfield>(*this); }
     int totalCards() const override { return 52; }
 
     // Rank counted from the base card: the base is 1, the card below it 13.
@@ -158,13 +158,13 @@ protected:
 
     bool fanned(int p) const override { return p == kWastePile && draw() == 3; }
     int firstShown(int p) const override {
-        if (!fanned(p)) return Patience::firstShown(p);
+        if (!fanned(p)) return Searching::firstShown(p);
         const int n = piles_[kWastePile].size();
         return std::max(0, n - std::max(1, lastTurn_));
     }
 
     int autoTarget(int from, int count) const override {
-        const int t = Patience::autoTarget(from, count);
+        const int t = Searching::autoTarget(from, count);
         if (t >= 0) return t;
         for (int c = 0; c < kColumns; ++c)
             if (isLegal({kMove, 0, {from, count, kFirstColumn + c}})) return kFirstColumn + c;
@@ -174,7 +174,7 @@ protected:
     // ---- Computer player ------------------------------------------------------
     int value() const override {
         // The reserve is what holds Canfield up: every card out of it counts.
-        return Patience::value() - 40 * piles_[kReserve].size();
+        return Searching::value() - 40 * piles_[kReserve].size();
     }
     int emptyWorth() const override { return piles_[kReserve].empty() ? 25 : 0; }
     bool safeUp(const Action& a) const override {
@@ -188,6 +188,10 @@ protected:
         }
         return opposite >= 2;
     }
+    // After a whole pass the player has seen every card of the stock, in order.
+    bool stockKnown() const override { return redeals_ > 0; }
+    // Few moves on the table at a time: the Expert does better looking ahead from each one.
+    bool splitRoot() const override { return true; }
     int stockPatience() const override {
         return (piles_[kStockPile].size() + piles_[kWastePile].size() + draw() - 1) / draw() + 2;
     }
@@ -214,11 +218,12 @@ protected:
 
     std::vector<TutorialNote> tutorialTour(int /*viewer*/) const override {
         const std::string baseName = rankName(base_ == 1 ? kAce : base_);
+        const std::string an = base_ == 1 || base_ == 8 ? "an " : "a ";
         const int left = redealsLeft();
         return {
             {"Welcome to Canfield. The aim is to move all 52 cards up to the four foundations, one for each suit.",
              kPointNothing},
-            {"The first foundation was started with a " + baseName + ". Every foundation starts with a " + baseName +
+            {"The first foundation was started with " + an + baseName + ". Every foundation starts with " + an + baseName +
                  " and builds up in suit, going round from the King to the Ace when it gets there.",
              kFirstFoundation},
             {"This is the reserve: thirteen cards, only the top one face up. Getting it empty is the key to "

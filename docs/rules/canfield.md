@@ -92,10 +92,13 @@ foundations.
 
 - **Beginner** makes a move that improves the position at once, often not
   the best one, and turns the stock when it sees none.
-- **Normal** looks a few moves ahead (a few dozen positions) and makes the
-  first move towards the best position it finds.
-- **Expert** looks ten times as far. In Canfield there are few moves on the
-  table at a time, so it seldom finds more than Normal does.
+- **Normal** looks a few moves ahead (a few dozen positions) on the table
+  and makes the first move towards the best position it finds.
+- **Expert** tries each move it could make and looks ahead from each one
+  (a few hundred positions in all). Once it has been through the stock it
+  remembers the cards there and their order (as a person who watched them
+  go by could), so it plans its turns of the stock too.
 
-They win about 6% of deals turning three cards and over half turning one.
-None of them peeks: the face-down cards are shuffled before they think.
+Turning three cards, Expert wins about a quarter of deals and Normal about
+7%. None of them peeks: the reserve's face-down cards, and the stock until
+it has been seen, are shuffled before they think.

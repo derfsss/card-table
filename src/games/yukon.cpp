@@ -2,7 +2,7 @@
 // dealt and no stock. Any face-up card moves, with whatever lies on it;
 // foundations are built up by suit from the Ace. Russian Solitaire (build
 // in suit) is an option.
-#include "families/patience/patience.hpp"
+#include "families/solosearch/solosearch.hpp"
 #include "games/games.hpp"
 
 namespace ct {
@@ -10,7 +10,7 @@ namespace ct {
 namespace {
 
 using namespace solitaire;
-using patience::Patience;
+using solosearch::Searching;
 
 enum Opt { kOptBuild, kOptEmpty };
 
@@ -18,9 +18,9 @@ constexpr std::uint64_t kTutorialSeed = 9; // won by the Normal computer player
 constexpr int kFirstFoundation = 0, kFirstColumn = 4, kColumns = 7;
 constexpr float kPitch = 100, kGap = 36, kLeft = (kScreenW - (kColumns * kPitch + kGap + kCardW)) / 2, kTop = 44;
 
-class Yukon : public Patience {
+class Yukon : public Searching {
 public:
-    explicit Yukon(const Setup& s) : Patience(s) {
+    explicit Yukon(const Setup& s) : Searching(s) {
         std::vector<Card> deck = makeDeck();
         rng_.shuffle(deck);
         piles_.resize(kFirstColumn + kColumns);
@@ -49,7 +49,7 @@ public:
     std::unique_ptr<Match> clone() const override { return std::make_unique<Yukon>(*this); }
 
 protected:
-    std::unique_ptr<Patience> copy() const override { return std::make_unique<Yukon>(*this); }
+    std::unique_ptr<Searching> copy() const override { return std::make_unique<Yukon>(*this); }
     int totalCards() const override { return 52; }
 
     bool russian() const { return setup_.opt(kOptBuild) == 1; }
