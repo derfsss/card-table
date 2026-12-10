@@ -3,20 +3,21 @@
 Classic card games for **Windows**, **Linux** and **AmigaOS 4**, written in
 C++20 with SDL 3.
 
-Card Table brings fifteen of the best-known traditional card games together
+Card Table brings forty-five of the best-known traditional card games together
 in one program. Pick a game, choose who plays (people at the same screen,
 computer players, or both), adjust the rules to the way you play them, and
 deal. Every game has a step-by-step tutorial for anyone new to it.
 
 ![The Card Table launcher](docs/screenshot.png)
 
-> **Status: beta.** All fifteen games are complete and tested. There are no
+> **Status: beta.** All forty-five games are complete and tested. There are no
 > release packages yet; build from source (see below).
 
 ## Features
 
-- Fifteen games in four families: trick-taking, rummy, solitaire and
-  shedding.
+- Forty-five games in six families: trick-taking, rummy, shedding,
+  solitaire, family games, and pub and casino games (Cribbage, Blackjack and
+  four kinds of poker).
 - Computer players at three levels (Beginner, Normal, Expert). They see only
   what a person in their seat would see; Experts think ahead by playing out
   possible hands.
@@ -36,20 +37,50 @@ deal. Every game has a step-by-step tutorial for anyone new to it.
 | Family | Game | Players | In short |
 |---|---|---|---|
 | Trick-taking | [Hearts](docs/rules/hearts.md) | 3–5 | Avoid taking hearts and the Queen of Spades. |
+| | [Black Maria](docs/rules/blackmaria.md) | 3–7 | Hearts the British way: dodge the Queen of Spades. |
 | | [Spades](docs/rules/spades.md) | 4 | Partners bid and take tricks; spades are always trumps. |
-| | [Oh Hell](docs/rules/ohhell.md) | 3–7 | Bid exactly how many tricks you will take. |
 | | [Whist](docs/rules/whist.md) | 4 | The classic partnership game of tricks and trumps. |
+| | [Knockout Whist](docs/rules/knockoutwhist.md) | 2–7 | Win a trick each hand or you are knocked out. |
+| | [Oh Hell](docs/rules/ohhell.md) | 3–7 | Bid exactly how many tricks you will take. |
 | | [Euchre](docs/rules/euchre.md) | 4 | Partners, a short deck and the bowers. |
+| | [Pitch](docs/rules/pitch.md) | 2–7 | Bid for High, Low, Jack and Game. |
+| | [Ninety-Nine](docs/rules/ninetynine.md) | 3–4 | Bid with three of your own cards. |
+| | [Pinochle](docs/rules/pinochle.md) | 4 | Partners bid, meld and take tricks with a 48-card pack. |
+| | [Contract Bridge](docs/rules/bridge.md) | 4 | Partners bid a contract, then make it. |
 | Rummy | [Gin Rummy](docs/rules/ginrummy.md) | 2 | Form sets and runs, then knock. |
 | | [Rummy 500](docs/rules/rummy500.md) | 2–6 | Meld from the discard pile; first to 500. |
 | | [Canasta](docs/rules/canasta.md) | 2–4 | Partners build melds of seven with two packs. |
+| | [Kalooki](docs/rules/kalooki.md) | 2–6 | Two packs, jokers and a new contract each deal. |
+| | [Shanghai Rummy](docs/rules/shanghai.md) | 3–8 | Seven contracts, buying cards out of turn. |
+| Shedding | [Crazy Eights](docs/rules/crazyeights.md) | 2–6 | Match the suit or rank; eights are wild. |
+| | [Cheat](docs/rules/cheat.md) | 3–6 | Play cards face down and call the bluffs. |
+| | [President](docs/rules/president.md) | 3–7 | Climb the ranks by shedding your cards first. |
+| | [Durak](docs/rules/durak.md) | 2–6 | Fight off every attack; the last one holding cards is the fool. |
+| | [Sevens](docs/rules/sevens.md) | 3–8 | Build out from the sevens, suit by suit. |
+| | [Spite and Malice](docs/rules/spitemalice.md) | 2 | Empty your pay-off pile first. |
 | Solitaire | [Klondike](docs/rules/klondike.md) | 1 | The classic patience: build the foundations up. |
 | | [FreeCell](docs/rules/freecell.md) | 1 | Every card face up, and four free cells. |
 | | [Spider](docs/rules/spider.md) | 1 | Build runs from King to Ace with two packs. |
-| Shedding | [Crazy Eights](docs/rules/crazyeights.md) | 2–6 | Match the suit or rank; eights are wild. |
-| | [Go Fish](docs/rules/gofish.md) | 2–6 | Ask for cards and collect books of four. |
-| | [Cheat](docs/rules/cheat.md) | 3–6 | Play cards face down and call the bluffs. |
-| | [President](docs/rules/president.md) | 3–7 | Climb the ranks by shedding your cards first. |
+| | [Yukon](docs/rules/yukon.md) | 1 | Like Klondike, but any face-up card can move. |
+| | [Canfield](docs/rules/canfield.md) | 1 | A reserve of thirteen and a moving base card. |
+| | [Forty Thieves](docs/rules/fortythieves.md) | 1 | Two packs, ten columns, one card at a time. |
+| | [Scorpion](docs/rules/scorpion.md) | 1 | Build whole suits in the columns, King down to Ace. |
+| | [Pyramid](docs/rules/pyramid.md) | 1 | Pair cards that add up to thirteen. |
+| | [Golf](docs/rules/golf.md) | 1 | Clear the columns, one up or one down. |
+| | [TriPeaks](docs/rules/tripeaks.md) | 1 | Three peaks to clear in long runs up and down. |
+| | [Clock](docs/rules/clock.md) | 1 | Go round the clock before the Kings come up. |
+| | [Accordion](docs/rules/accordion.md) | 1 | Squeeze the whole pack into one pile. |
+| Family games | [Go Fish](docs/rules/gofish.md) | 2–6 | Ask for cards and collect books of four. |
+| | [Old Maid](docs/rules/oldmaid.md) | 3–6 | Pair your cards and don't be left with the Old Maid. |
+| | [Beggar My Neighbour](docs/rules/beggar.md) | 2–4 | Turn cards over and win the pile with court cards. |
+| | [War](docs/rules/war.md) | 2–4 | Higher card wins; ties go to war. |
+| | [Casino](docs/rules/casino.md) | 2–4 | Capture cards from the table by pairing and building. |
+| Pub and casino | [Cribbage](docs/rules/cribbage.md) | 2–3 | Fifteens, pairs and runs: peg your way round the board to 121. |
+| | [Blackjack](docs/rules/blackjack.md) | 1–5 | Get closer to 21 than the dealer. |
+| | [Texas Hold'em](docs/rules/holdem.md) | 2–8 | Two cards each, five shared, and the chips. |
+| | [Omaha](docs/rules/omaha.md) | 2–8 | Four hole cards; use exactly two of them. |
+| | [Seven-Card Stud](docs/rules/stud.md) | 2–7 | Three cards down, four up, best five wins. |
+| | [Five-Card Draw](docs/rules/draw.md) | 2–6 | Bet, change up to three cards, bet again. |
 
 Each game's page gives its full rules, how to play it on screen, its rule
 options, how its computer players play, and where Card Table departs from
@@ -59,7 +90,10 @@ its source. The same rules are shown in the program under **How to play**.
 
 ### The launcher
 
-The games are listed on the left by family. Choosing one shows its page:
+The games are listed on the left, one family to a page. Turn the pages
+with the arrows either side of the family's name, the dots under it, the
+mouse wheel or the Left and Right keys; a family too long for the page
+scrolls with the wheel. Choosing a game shows its page:
 
 - **Players:** set the number of players (where the game allows a choice),
   and make each seat a **Person** or a **Computer** at Beginner, Normal or
@@ -195,7 +229,11 @@ without SDL.
 option. A test game plays computer players against each other, with a
 random clicker in one seat, and checks that every move is legal, that no
 player can see hidden cards, that saved games load exactly, and that every
-game ends.
+game ends. Given a game id, only that game is tested.
+
+The tests run on every processor at once (`CT_JOBS=n` sets how many
+threads), and the games and tests are compiled optimised even in a Debug
+build, so the whole run takes well under a minute.
 
 The program also has options for testing:
 

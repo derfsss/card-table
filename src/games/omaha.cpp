@@ -31,9 +31,11 @@ int startScore(const Card* h) {
     int count[15] = {0}, suits[4] = {0}, suitAce[4] = {0};
     int s = 0;
     for (int i = 0; i < 4; ++i) {
+        const int su = suitOf(h[i]);
+        if (su < 0 || su > 3) continue;  // never in Omaha; keeps the array index safe
         ++count[rankOf(h[i])];
-        ++suits[suitOf(h[i])];
-        if (rankOf(h[i]) == kAce) suitAce[suitOf(h[i])] = 1;
+        ++suits[su];
+        if (rankOf(h[i]) == kAce) suitAce[su] = 1;
         if (rankOf(h[i]) >= 10) s += 2;
     }
     for (int r = 2; r <= kAce; ++r) {
@@ -390,7 +392,9 @@ private:
         bool pairedBoard = false, flushBoard = false;
         int suits[4] = {0}, ranks[15] = {0};
         for (Card c : board_) {
-            ++suits[suitOf(c)];
+            const int su = suitOf(c);
+            if (su < 0 || su > 3) continue;
+            ++suits[su];
             pairedBoard = pairedBoard || ++ranks[rankOf(c)] >= 2;
         }
         for (int u : suits) flushBoard = flushBoard || u >= 3;
