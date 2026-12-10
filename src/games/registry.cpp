@@ -53,6 +53,9 @@ const std::vector<const GameInfo*>& allGames() {
         &cribbageInfo(),
         &blackjackInfo(),
         &holdemInfo(),
+        &omahaInfo(),
+        &studInfo(),
+        &drawInfo(),
     };
     return games;
 }

@@ -110,6 +110,7 @@ private:
     float rulesScroll_ = 0;
     float optionsScroll_ = 0;
     int listPage_ = -1; // the game list's page (-1: the chosen game's)
+    float listScroll_ = 0; // a long page's scroll (-1: show the chosen game)
     bool pendingLauncher_ = false;
     std::string message_;
     std::unique_ptr<Setup> pendingStart_;

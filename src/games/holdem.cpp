@@ -413,8 +413,12 @@ public:
                              (risingEvery() ? " (double every " + std::to_string(risingEvery()) + " hands)" : ""));
         static const char* const streetName[] = {"Before the flop", "The flop", "The turn", "The river", "Showdown"};
         sc.sidebar.push_back(std::string(streetName[std::clamp(street_, 0, 4)]) + "   pot " + std::to_string(pot()));
+        // Side pots only mean something once a player still in is all in
+        // (before that, unequal bets in a round are just calls to come).
+        bool someoneAllIn = false;
+        for (int s = 0; s < seats(); ++s) someoneAllIn = someoneAllIn || (inHand(s) && at(chips_, s) == 0);
         const auto pots = sidePots();
-        if (pots.size() > 1)
+        if (pots.size() > 1 && someoneAllIn)
             for (size_t i = 0; i < pots.size(); ++i)
                 sc.sidebar.push_back((i == 0 ? std::string("Main pot ") : "Side pot " + std::to_string(i) + " ") +
                                      std::to_string(pots[i].first));

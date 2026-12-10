@@ -47,5 +47,8 @@ const GameInfo& casinoInfo();
 const GameInfo& cribbageInfo();
 const GameInfo& blackjackInfo();
 const GameInfo& holdemInfo();
+const GameInfo& omahaInfo();
+const GameInfo& studInfo();
+const GameInfo& drawInfo();
 
 } // namespace ct

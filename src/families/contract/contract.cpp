@@ -833,13 +833,19 @@ public:
         sc.sidebar.push_back("Deal " + std::to_string(dealNo_ + 1) + " of " + std::to_string(r_.deals.size()) + ": " +
                              std::to_string(c.deal) + " cards");
         sc.sidebar.push_back("Contract: " + contractText(dealNo_));
-        for (const std::string& s : r_.notes) sc.sidebar.push_back(s);
+        // Only the first rule note (what a meld is): all of them made the
+        // sidebar cover the left-hand player. The rest are on the rules page.
+        if (!r_.notes.empty() && seats() <= 6) sc.sidebar.push_back(r_.notes.front());
         if (seated)
             sc.sidebar.push_back("Your " + r_.buys + " left: " + std::to_string(buysLeft(viewer)) + " of " +
                                  std::to_string(r_.buyLimit));
-        sc.sidebar.push_back("");
-        sc.sidebar.push_back("Penalty points (lowest wins):");
-        for (int s : standings()) sc.sidebar.push_back(seatName(s) + ": " + std::to_string(score(s)));
+        // The scores, best first; with more than six players the name plates
+        // carry them, and the list would run into the left-hand seats.
+        if (seats() <= 6) {
+            sc.sidebar.push_back("");
+            sc.sidebar.push_back("Penalty points (lowest wins):");
+            for (int s : standings()) sc.sidebar.push_back(seatName(s) + ": " + std::to_string(score(s)));
+        }
         return sc;
     }
 

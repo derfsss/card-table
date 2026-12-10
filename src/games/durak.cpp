@@ -238,22 +238,22 @@ public:
         const int under = stock_.empty() ? 0 : static_cast<int>(stock_.size()) - 1; // the trump card shows apart
         if (under > 0) stock.cards.push_back(SceneCard{kNoCard, false});
         stock.count = under;
-        stock.label = under > 0 ? "Stock" : "Stock: empty";
+        stock.label = under > 0 ? "Stock" : "Empty";
         sc.zones.push_back(stock);
 
         Zone tz;
         tz.id = kZoneTrump;
         tz.lay = Lay::Pile;
-        tz.x = 104;
+        tz.x = 124;
         tz.y = 440;
         if (!stock_.empty()) tz.cards.push_back(SceneCard{stock_[0], true});
-        tz.label = std::string("Trumps: ") + suitName(trump_);
+        tz.label = "Trumps"; // the suit is in the sidebar
         sc.zones.push_back(tz);
 
         Zone disc;
         disc.id = kZoneDiscard;
         disc.lay = Lay::Pile;
-        disc.x = 184;
+        disc.x = 224;
         disc.y = 440;
         disc.showEmpty = true;
         if (discards_ > 0) disc.cards.push_back(SceneCard{kNoCard, false});

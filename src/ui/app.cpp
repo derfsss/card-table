@@ -643,23 +643,28 @@ void App::drawLauncher() {
     if (!sel) sel = allGames()[0];
 
     // The game list: one page for each family, turned with the arrows,
-    // the mouse wheel over the list, or the Left and Right keys. It opens on
-    // the chosen game's page; turning a page doesn't change the choice.
+    // the dots, or the Left and Right keys. It opens on the chosen game's
+    // page; turning a page doesn't change the choice. A family too long for
+    // the page scrolls with the mouse wheel; on a page that fits, the wheel
+    // turns the page.
     std::vector<std::string> families;
     for (const GameInfo* g : allGames())
         if (std::find(families.begin(), families.end(), g->family) == families.end()) families.push_back(g->family);
     const int pages = static_cast<int>(families.size());
-    if (listPage_ < 0 || listPage_ >= pages)
+    if (listPage_ < 0 || listPage_ >= pages) {
         listPage_ = static_cast<int>(std::find(families.begin(), families.end(), sel->family) - families.begin()) % pages;
-    const float lx = 30, lw = 230, ly = 100, listBottom = 660;
+        listScroll_ = -1; // bring the chosen game into view
+    }
+    const float lx = 30, lw = 230, ly = 100, rowH = 32;
+    const float boxTop = ly + 58, boxBottom = 640; // the rows; the count goes below
+    const int before = listPage_;
     auto turn = [&](int d) {
         listPage_ = (listPage_ + d + pages) % pages;
         audio.play(kSfxClick);
     };
     if (gfx.button(in, lx, ly, 34, 30, "<", pages > 1)) listPage_ = (listPage_ + pages - 1) % pages;
     if (gfx.button(in, lx + lw - 34, ly, 34, 30, ">", pages > 1)) listPage_ = (listPage_ + 1) % pages;
-    const std::string& family = families[static_cast<size_t>(listPage_)];
-    gfx.textCentered(family, lx + lw / 2, ly + 5, kGold, Font::Normal);
+    gfx.textCentered(families[static_cast<size_t>(listPage_)], lx + lw / 2, ly + 5, kGold, Font::Normal);
     // A dot for each page; the chosen game's page has a ring.
     const float dotGap = 14, dx0 = lx + lw / 2 - dotGap * static_cast<float>(pages - 1) / 2;
     for (int i = 0; i < pages; ++i) {
@@ -670,30 +675,67 @@ void App::drawLauncher() {
         gfx.fillRect(cx - 3, ly + 39, 6, 6, here ? kGold : Color{255, 255, 255, 70});
         if (in.click && in.in(cx - 6, ly + 34, 12, 16)) listPage_ = i;
     }
+    std::vector<const GameInfo*> onPage;
+    for (const GameInfo* g : allGames())
+        if (g->family == families[static_cast<size_t>(listPage_)]) onPage.push_back(g);
+    const float total = rowH * static_cast<float>(onPage.size()) - 4;
+    const float maxScroll = std::max(0.0f, total - (boxBottom - boxTop));
     if (editingName_ < 0 && !showRules_) {
-        if (in.wheel != 0 && in.in(lx, ly, lw, listBottom - ly)) turn(in.wheel > 0 ? -1 : 1);
+        if (in.wheel != 0 && in.in(lx, ly, lw, boxBottom - ly)) {
+            if (maxScroll > 0 && in.in(lx, boxTop, lw, boxBottom - boxTop)) listScroll_ -= in.wheel * rowH;
+            else turn(in.wheel > 0 ? -1 : 1);
+        }
         if (in.key == SDLK_LEFT) turn(-1);
         if (in.key == SDLK_RIGHT) turn(1);
     }
-    float y = ly + 58;
-    int onPage = 0;
-    for (const GameInfo* g : allGames()) {
-        if (g->family != family) continue;
-        ++onPage;
-        if (y + 28 > listBottom) break; // never happens: a family is at most 16 games
-        const std::string label = g->name + (g->create ? "" : "  (soon)");
-        if (gfx.button(in, lx, y, lw, 28, label, true, g == sel, Font::Small)) {
-            settings.lastGame = g->id;
-            editingName_ = -1;
-            optionsScroll_ = 0;
-            saveSettings();
-            sel = g;
-        }
-        y += 32;
+    if (listPage_ != before) {
+        listScroll_ = -1;
+        onPage.clear();
+        for (const GameInfo* g : allGames())
+            if (g->family == families[static_cast<size_t>(listPage_)]) onPage.push_back(g);
     }
-    gfx.text(std::to_string(onPage) + (onPage == 1 ? " game" : " games") + "  -  page " +
-                 std::to_string(listPage_ + 1) + " of " + std::to_string(pages),
-             lx + 4, y + 4, kDimText, Font::Small);
+    if (listScroll_ < 0) { // a new page: show the chosen game if it is on it
+        listScroll_ = 0;
+        for (size_t i = 0; i < onPage.size(); ++i)
+            if (onPage[i] == sel) listScroll_ = rowH * static_cast<float>(i) - (boxBottom - boxTop) / 2;
+    }
+    {
+        const float t = rowH * static_cast<float>(onPage.size()) - 4;
+        listScroll_ = std::clamp(listScroll_, 0.0f, std::max(0.0f, t - (boxBottom - boxTop)));
+    }
+    const bool scrolls = rowH * static_cast<float>(onPage.size()) - 4 > boxBottom - boxTop;
+    const float bw = scrolls ? lw - 14 : lw; // room for the scroll bar
+    tabletop::Input listIn = in;
+    if (!in.in(lx, boxTop, lw, boxBottom - boxTop)) listIn.click = false;
+    SDL_Rect clip{static_cast<int>(lx - 2), static_cast<int>(boxTop - 2), static_cast<int>(lw + 4),
+                  static_cast<int>(boxBottom - boxTop + 4)};
+    if (scrolls) SDL_SetRenderClipRect(gfx.sdl(), &clip);
+    float y = boxTop - listScroll_;
+    for (const GameInfo* g : onPage) {
+        if (y + 28 > boxTop - 4 && y < boxBottom) {
+            const std::string label = g->name + (g->create ? "" : "  (soon)");
+            if (gfx.button(listIn, lx, y, bw, 28, label, true, g == sel, Font::Small)) {
+                settings.lastGame = g->id;
+                editingName_ = -1;
+                optionsScroll_ = 0;
+                saveSettings();
+                sel = g;
+            }
+        }
+        y += rowH;
+    }
+    if (scrolls) {
+        SDL_SetRenderClipRect(gfx.sdl(), nullptr);
+        const float h = boxBottom - boxTop, t = rowH * static_cast<float>(onPage.size()) - 4;
+        const float th = std::max(30.0f, h * h / t);
+        const float ty = boxTop + (h - th) * (listScroll_ / (t - h));
+        gfx.fillRect(lx + lw - 8, boxTop, 6, h, Color{255, 255, 255, 25});
+        gfx.fillRect(lx + lw - 8, ty, 6, th, Color{200, 220, 170, 160});
+    }
+    const int count = static_cast<int>(onPage.size());
+    gfx.text(std::to_string(count) + (count == 1 ? " game" : " games") + "  -  page " + std::to_string(listPage_ + 1) +
+                 " of " + std::to_string(pages) + (scrolls ? "  -  scroll" : ""),
+             lx + 4, scrolls ? boxBottom + 4 : boxTop + rowH * static_cast<float>(count), kDimText, Font::Small);
 
     // The chosen game.
     const float px = 290, py = 14, pw = 970, ph = 642; // top in line with the title and icon

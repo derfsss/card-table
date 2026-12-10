@@ -118,7 +118,19 @@ SeatPlace seatPlace(int seat, int viewer, int seats) {
         if (rel == 2) return {kScreenW / 2, 100, 2};
         return {kScreenW - 150, 320, 3};
     }
-    // 4 or more others: left side, top row, right side.
+    // 7 others (8 seats): two seats down each side, three across the top
+    // (the spread below would put two seats on one spot at each side).
+    if (others >= 7) {
+        // Kept above the log (bottom right, from y 440) and clear of a
+        // sidebar on the left of the top row.
+        if (rel == 1) return {150, 380, 1};
+        if (rel == 2) return {150, 250, 1};
+        if (rel == others - 1) return {kScreenW - 150, 250, 3};
+        if (rel == others) return {kScreenW - 150, 380, 3};
+        const float u = static_cast<float>(rel - 3) / static_cast<float>(others - 5); // 0..1 over the top row
+        return {450 + 380 * u, 100, 2};
+    }
+    // 4 to 6 others: left side, top row, right side.
     const float t = static_cast<float>(rel - 1) / static_cast<float>(others - 1); // 0..1
     if (t < 0.2f) return {150, 380, 1};
     if (t > 0.8f) return {kScreenW - 150, 380, 3};

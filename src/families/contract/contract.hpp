@@ -50,7 +50,7 @@ struct Rules {
     int refills = 2;                                 // times one deal may rebuild the stock from the pile
     bool voidRedeal = false;                         // then the deal is void and dealt again (once)
     int (*value)(Card) = nullptr;                    // penalty points
-    std::vector<std::string> notes;                  // sidebar lines
+    std::vector<std::string> notes;                  // rule notes: the first is shown in the sidebar
     std::string valuesText;                          // "Jokers 50, ..." for the tutorial
 };
 
