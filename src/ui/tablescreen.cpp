@@ -496,6 +496,17 @@ void TableScreen::drawPrompt(const std::string& prompt, float left, float right)
 
 TableScreen::Hit TableScreen::hitTest(const Scene& sc) const { return hitTest(sc, app_.in.mx, app_.in.my); }
 
+// True when the picked-up cards may be dropped there: the game takes it as a
+// move of them. A place that acts on its own when clicked (the stock turns
+// cards) is no drop.
+bool TableScreen::dropAllowed(const Hit& h) const {
+    if (!h.any) return false;
+    std::vector<Pick> none;
+    if (m_->pick(viewer_, none, h.pick).act) return false;
+    std::vector<Pick> trial = sel_;
+    return m_->pick(viewer_, trial, h.pick).act;
+}
+
 // Where dragged cards would land: under the mouse, or failing that under the
 // middle, left or right of the top dragged card (a near miss still lands).
 // Never the pile they came from.
@@ -544,8 +555,7 @@ void TableScreen::drawScene(const Scene& sc) {
         // While dragging, only a pile the cards may really go to lights up
         // (its top card, where they would land).
         hover = dropHit(sc);
-        std::vector<Pick> trial = sel_;
-        if (!hover.any || !m_->pick(viewer_, trial, hover.pick).act) {
+        if (!dropAllowed(hover)) {
             hover = Hit{};
         } else if (hover.pick.kind == Pick::CardPick) {
             for (const Zone& z : sc.zones)
@@ -694,7 +704,7 @@ bool TableScreen::frame(double dt) {
             // them picked up for a second click, as before.
             if (dragging_) {
                 const Hit h = dropHit(sc);
-                if (h.any) {
+                if (dropAllowed(h)) {
                     const PickResult r = m_->pick(viewer_, sel_, h.pick);
                     if (r.act) {
                         app_.play(kSfxClick);
