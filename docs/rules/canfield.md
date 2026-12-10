@@ -65,7 +65,7 @@ included. A won game makes $208.
   Table fills gaps from the reserve by itself, but leaves playing a reserve
   card to a foundation to you.
 - **Gaps once the reserve is gone** may be filled only from the waste, not
-  by a card or column from the tableau (which would gain nothing).
+  by a card or column from the tableau.
 - **Cards back from the foundations** are not allowed.
 - **Casino stake:** sources give $50 or $52; Card Table uses $52, as its
   Klondike does: you need 11 cards on the foundations to come out ahead.

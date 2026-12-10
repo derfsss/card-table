@@ -72,7 +72,7 @@ In Card Table the computer plays solitaire only for "Suggest a move" and
 
 - **Beginner** makes a move that improves the position at once, often not
   the best one, and turns the stock when it sees none.
-- **Normal** looks a few moves ahead (a few dozen positions) and makes the
+- **Normal** looks a few moves ahead (a dozen or so positions) and makes the
   first move towards the best position it finds: cards up, cards in suit,
   empty columns, Aces and 2s not buried.
 - **Expert** looks ten times as far, and when more than one pass is

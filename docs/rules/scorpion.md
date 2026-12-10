@@ -53,6 +53,9 @@ finished.
 
 ## Departures from the source
 
+- **Empty columns:** Wikipedia allows a King, or a run in suit headed by a
+  King. Card Table lets a King move there with whatever cards are on it,
+  as any other face-up card moves.
 - **When to deal the spare cards:** Wikipedia says they are dealt "when no
   more moves are possible". Card Table lets you deal them whenever you
   like, as most computer versions do; it is your choice.
