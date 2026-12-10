@@ -496,6 +496,23 @@ void TableScreen::drawPrompt(const std::string& prompt, float left, float right)
 
 TableScreen::Hit TableScreen::hitTest(const Scene& sc) const { return hitTest(sc, app_.in.mx, app_.in.my); }
 
+// Where dragged cards would land: under the mouse, or failing that under the
+// middle, left or right of the top dragged card (a near miss still lands).
+// Never the pile they came from.
+TableScreen::Hit TableScreen::dropHit(const Scene& sc) const {
+    Hit h = hitTest(sc);
+    if (!dragged_.empty()) {
+        const Rect& top = dragged_.front().second;
+        const float my = top.y + top.h / 2;
+        for (float mx : {top.x + top.w / 2, top.x + 8, top.x + top.w - 8}) {
+            if (h.any && h.pick.zone != dragZone_) break;
+            h = hitTest(sc, mx, my);
+        }
+    }
+    if (h.any && h.pick.zone == dragZone_) h = Hit{};
+    return h;
+}
+
 TableScreen::Hit TableScreen::hitTest(const Scene& sc, float mx, float my) const {
     Hit h;
     for (auto zi = sc.zones.rbegin(); zi != sc.zones.rend(); ++zi) {
@@ -522,7 +539,19 @@ TableScreen::Hit TableScreen::hitTest(const Scene& sc, float mx, float my) const
 }
 
 void TableScreen::drawScene(const Scene& sc) {
-    const Hit hover = hitTest(sc);
+    Hit hover = hitTest(sc);
+    if (dragging_) {
+        // While dragging, only a pile the cards may really go to lights up
+        // (its top card, where they would land).
+        hover = dropHit(sc);
+        std::vector<Pick> trial = sel_;
+        if (!hover.any || !m_->pick(viewer_, trial, hover.pick).act) {
+            hover = Hit{};
+        } else if (hover.pick.kind == Pick::CardPick) {
+            for (const Zone& z : sc.zones)
+                if (z.id == hover.pick.zone) hover.pick.index = static_cast<int>(z.cards.size()) - 1;
+        }
+    }
     dragged_.clear();
     for (const Zone& z : sc.zones)
         drawZone(z, hover.any && hover.pick.zone == z.id, hover.pick.kind == Pick::CardPick ? hover.pick.index : -1);
@@ -664,18 +693,8 @@ bool TableScreen::frame(double dt) {
             // Let go: a drag drops the cards; a click without moving leaves
             // them picked up for a second click, as before.
             if (dragging_) {
-                // Where the mouse is, or failing that the middle, left or right
-                // of the top dragged card (a near miss still lands).
-                Hit h = hitTest(sc);
-                if (!dragged_.empty()) {
-                    const Rect& top = dragged_.front().second;
-                    const float my = top.y + top.h / 2;
-                    for (float mx : {top.x + top.w / 2, top.x + 8, top.x + top.w - 8}) {
-                        if (h.any && h.pick.zone != dragZone_) break;
-                        h = hitTest(sc, mx, my);
-                    }
-                }
-                if (h.any && h.pick.zone != dragZone_) {
+                const Hit h = dropHit(sc);
+                if (h.any) {
                     const PickResult r = m_->pick(viewer_, sel_, h.pick);
                     if (r.act) {
                         app_.play(kSfxClick);

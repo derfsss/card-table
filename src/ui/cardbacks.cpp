@@ -144,7 +144,16 @@ SDL_Texture* CardBacks::makePicture(const std::string& file, int fit) {
         lastError = bad->second;
         return nullptr;
     }
+#if SDL_VERSION_ATLEAST(3, 4, 0)
     SDL_Surface* loaded = SDL_LoadPNG((folder_ + file).c_str());
+#else
+    // SDL reads PNG files from 3.4 on (Windows builds bring their own SDL
+    // 3.4; some Linux systems still have 3.2).
+    SDL_Surface* loaded = nullptr;
+    lastError = "Pictures need SDL 3.4 or newer; this copy of Card Table uses an older SDL.";
+    failed_[file] = lastError;
+    return nullptr;
+#endif
     SDL_Surface* rgba = loaded ? SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_RGBA32) : nullptr;
     if (loaded) SDL_DestroySurface(loaded);
     if (!rgba || rgba->w < 1 || rgba->h < 1) {

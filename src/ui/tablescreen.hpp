@@ -38,6 +38,7 @@ private:
     void drawPrompt(const std::string& prompt, float left, float right);
     Hit hitTest(const Scene& sc) const;
     Hit hitTest(const Scene& sc, float mx, float my) const;
+    Hit dropHit(const Scene& sc) const; // where dragged cards would land
     void runComputers(double dt);
     void applyAction(const Action& a);
     void undo();
