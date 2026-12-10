@@ -1098,8 +1098,11 @@ private:
 
     Card choosePlay(int seat, int level, tabletop::Rng& rng) const {
         std::vector<Card> legal;
-        for (Card c : peg_.hand(seat))
-            if (peg_.fits(c)) legal.push_back(c);
+        // Straight from the array (a temporary hand() here set off a false
+        // -Wfree-nonheap-object warning in gcc 15 at -O2).
+        const auto& held = peg_.left[static_cast<size_t>(seat)];
+        for (int i = 0; i < peg_.nleft[static_cast<size_t>(seat)]; ++i)
+            if (peg_.fits(held[static_cast<size_t>(i)])) legal.push_back(held[static_cast<size_t>(i)]);
         if (legal.size() == 1) return legal[0];
         auto now = [&](Card c) {
             Peg q = peg_;
