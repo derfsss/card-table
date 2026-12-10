@@ -3,6 +3,7 @@
 // pots. The game ends when one player has all the chips, or after a set
 // number of hands; the most chips wins.
 #include <algorithm>
+#include <cstdlib>
 #include <sstream>
 
 #include "cards/table.hpp"
@@ -667,6 +668,8 @@ private:
             phase_ = kOver;
             for (auto& h : holes_) h.clear();
             board_.clear();
+            std::fill(total_.begin(), total_.end(), 0);
+            std::fill(committed_.begin(), committed_.end(), 0);
             note(resultText());
             return;
         }
@@ -802,7 +805,7 @@ private:
         at(chips_, w) += p;
         at(winners_, w) = 1;
         note(seatName(w) + " wins " + std::to_string(p) + " (everyone else folded).");
-        lastResult_ = seatName(w) + " won " + std::to_string(p) + " uncontested";
+        lastResult_ = seatName(w) + " won " + std::to_string(p);
         std::ostringstream sum;
         sum << "Hand " << handNo_ << "\n\n" << seatName(w) << " wins the pot of " << p << ": everyone else folded.\n";
         endHand(sum);
@@ -857,7 +860,7 @@ private:
                                          : names + " split " + potName + " (" + std::to_string(amount) + ") with " + handName(best);
             note(line + ".");
             sum << line << ".\n";
-            if (result.empty()) result = line;
+            if (result.empty()) result = names + (win.size() == 1 ? " won " : " split ") + std::to_string(amount);
         }
         lastResult_ = result;
         endHand(sum);
