@@ -75,6 +75,13 @@ public:
     // and quits; --demo / --play start a game straight away.
     std::string shotPath;
     double shotAt = -1;
+    // --mouse "d X Y; m X Y; u X Y; w SECONDS": press, move, release, wait.
+    struct MouseStep {
+        char kind;
+        float x, y;
+    };
+    std::vector<MouseStep> mouseSteps;
+    double mouseWaitUntil_ = 0;
     void debugStart(const std::string& game, std::uint64_t seed, bool allComputer, int speed, int seats);
 
     void saveSettings();

@@ -1,6 +1,7 @@
 #include "ui/tablescreen.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 #include "ui/app.hpp"
@@ -21,6 +22,61 @@ double aiDelay(int speed) {
 }
 constexpr int kInstantBudget = 400; // computer moves per frame at Instant
 constexpr double kSummarySeconds = 4.0;
+constexpr float kDragStart = 6; // pixels the mouse moves before a press becomes a drag
+
+// The card art's corner radius (12 px on the 144-px-wide image) at a drawn width.
+float cardRadius(float w) { return 12.0f * w / 144.0f; }
+
+// Points along a quarter circle about (cx, cy), from angle a0 to a1 (radians).
+void arc(std::vector<SDL_FPoint>& out, float cx, float cy, float rad, float a0, float a1, int steps = 6) {
+    for (int i = 0; i <= steps; ++i) {
+        const float a = a0 + (a1 - a0) * static_cast<float>(i) / static_cast<float>(steps);
+        out.push_back({cx + rad * SDL_cosf(a), cy + rad * SDL_sinf(a)});
+    }
+}
+
+// A rounded rectangle filled in pieces that don't overlap, so a see-through
+// colour stays even (card shadows).
+void fillRounded(tabletop::Renderer& g, float x, float y, float w, float h, float rad, Color c) {
+    rad = std::min(rad, std::min(w, h) / 2);
+    g.fillRect(x + rad, y, w - 2 * rad, h, c);
+    g.fillRect(x, y + rad, rad, h - 2 * rad, c);
+    g.fillRect(x + w - rad, y + rad, rad, h - 2 * rad, c);
+    const float pi = 3.14159265f;
+    const float cx[4] = {x + rad, x + w - rad, x + w - rad, x + rad};
+    const float cy[4] = {y + rad, y + rad, y + h - rad, y + h - rad};
+    for (int k = 0; k < 4; ++k) {
+        std::vector<SDL_FPoint> fan{{cx[k], cy[k]}};
+        arc(fan, cx[k], cy[k], rad, pi + static_cast<float>(k) * pi / 2, pi * 1.5f + static_cast<float>(k) * pi / 2);
+        g.polygon(fan, c);
+    }
+}
+
+// A band of thickness t hugging the outside of a card: its inner edge follows
+// the card's rounded outline exactly, so it never covers the card.
+void cardRing(tabletop::Renderer& g, float x, float y, float w, float h, float t, Color c) {
+    const float rad = cardRadius(w);
+    g.fillRect(x + rad, y - t, w - 2 * rad, t, c);
+    g.fillRect(x + rad, y + h, w - 2 * rad, t, c);
+    g.fillRect(x - t, y + rad, t, h - 2 * rad, c);
+    g.fillRect(x + w, y + rad, t, h - 2 * rad, c);
+    const float pi = 3.14159265f;
+    const float cx[4] = {x + rad, x + w - rad, x + w - rad, x + rad};
+    const float cy[4] = {y + rad, y + rad, y + h - rad, y + h - rad};
+    const int steps = 6;
+    for (int k = 0; k < 4; ++k) {
+        const float a0 = pi + static_cast<float>(k) * pi / 2;
+        for (int i = 0; i < steps; ++i) {
+            const float b0 = a0 + pi / 2 * static_cast<float>(i) / steps;
+            const float b1 = a0 + pi / 2 * static_cast<float>(i + 1) / steps;
+            g.polygon({{cx[k] + rad * SDL_cosf(b0), cy[k] + rad * SDL_sinf(b0)},
+                       {cx[k] + (rad + t) * SDL_cosf(b0), cy[k] + (rad + t) * SDL_sinf(b0)},
+                       {cx[k] + (rad + t) * SDL_cosf(b1), cy[k] + (rad + t) * SDL_sinf(b1)},
+                       {cx[k] + rad * SDL_cosf(b1), cy[k] + rad * SDL_sinf(b1)}},
+                      c);
+        }
+    }
+}
 } // namespace
 
 TableScreen::TableScreen(App& app, std::unique_ptr<Match> m, bool tutorial)
@@ -374,16 +430,14 @@ void TableScreen::drawZone(const Zone& z, bool hover, int hoverIndex) {
     for (size_t i = first; i < z.cards.size(); ++i) {
         const SceneCard& c = z.cards[i];
         Rect r = rects[i];
-        if (c.sel) r.y -= kRaise * z.scale;
-        const bool up = c.up && c.card != kNoCard;
-        // A soft shadow under each card.
-        g.fillRect(r.x + 2, r.y + 3, r.w, r.h, Color{0, 0, 0, 50});
-        drawCard(g, c.card, up, r.x, r.y, r.w, r.h, c.dim);
-        if (c.glow) {
-            g.rect(r.x - 2, r.y - 2, r.w + 4, r.h + 4, kGold);
-            g.rect(r.x - 3, r.y - 3, r.w + 6, r.h + 6, kGold);
+        // Cards being dragged are drawn last, under the mouse (drawScene).
+        if (dragging_ && c.sel) {
+            dragged_.push_back({c, Rect{r.x + app_.in.mx - pressX_, r.y + app_.in.my - pressY_, r.w, r.h}});
+            continue;
         }
-        if (hover && static_cast<int>(i) == hoverIndex && !c.dim) g.rect(r.x, r.y, r.w, r.h, Color{255, 255, 200, 230});
+        if (c.sel) r.y -= kRaise * z.scale;
+        const bool hovered = hover && static_cast<int>(i) == hoverIndex && !c.dim;
+        drawOneCard(c, r, hovered);
     }
     if (z.lay == Lay::Pile) {
         const int count = z.count >= 0 ? z.count : static_cast<int>(z.cards.size());
@@ -394,6 +448,16 @@ void TableScreen::drawZone(const Zone& z, bool hover, int hoverIndex) {
             g.text(t, z.x + cw - tw + 3, z.y + ch - 19, kText, Font::Small);
         }
     }
+}
+
+void TableScreen::drawOneCard(const SceneCard& c, const Rect& r, bool hovered) {
+    auto& g = app_.gfx;
+    const bool up = c.up && c.card != kNoCard;
+    // A soft shadow under each card, rounded like the card.
+    fillRounded(g, r.x + 2, r.y + 3, r.w, r.h, cardRadius(r.w), Color{0, 0, 0, 50});
+    drawCard(g, c.card, up, r.x, r.y, r.w, r.h, c.dim);
+    if (c.glow) cardRing(g, r.x, r.y, r.w, r.h, 3, kGold);
+    else if (hovered) cardRing(g, r.x, r.y, r.w, r.h, 2, Color{255, 255, 200, 230});
 }
 
 void TableScreen::drawTags(const Scene& sc) {
@@ -483,9 +547,10 @@ void TableScreen::drawPrompt(const std::string& prompt, float left, float right)
     g.textCentered(t, cx, f == Font::Normal ? 6 : 8, kText, f);
 }
 
-TableScreen::Hit TableScreen::hitTest(const Scene& sc) const {
+TableScreen::Hit TableScreen::hitTest(const Scene& sc) const { return hitTest(sc, app_.in.mx, app_.in.my); }
+
+TableScreen::Hit TableScreen::hitTest(const Scene& sc, float mx, float my) const {
     Hit h;
-    const float mx = app_.in.mx, my = app_.in.my;
     for (auto zi = sc.zones.rbegin(); zi != sc.zones.rend(); ++zi) {
         const Zone& z = *zi;
         const auto rects = cardRects(z);
@@ -511,8 +576,10 @@ TableScreen::Hit TableScreen::hitTest(const Scene& sc) const {
 
 void TableScreen::drawScene(const Scene& sc) {
     const Hit hover = hitTest(sc);
+    dragged_.clear();
     for (const Zone& z : sc.zones)
         drawZone(z, hover.any && hover.pick.zone == z.id, hover.pick.kind == Pick::CardPick ? hover.pick.index : -1);
+    for (const auto& [c, r] : dragged_) drawOneCard(c, r, false);
     drawTracks(sc);
     drawTags(sc);
 }
@@ -622,15 +689,55 @@ bool TableScreen::frame(double dt) {
 
     drawPrompt(sc.prompt, stripLeft_, stripRight_);
 
-    // Clicks on the table.
+    // Clicks on the table. In solitaire a press can also pick cards up and
+    // drag them: let go over where they go (a plain click still works).
+    const bool canDrag = info && info->family == "Solitaire";
     if (!overlay && !consumed && !tutorialHolds && in.click && myTurn) {
         const Hit h = hitTest(sc);
         if (h.any) {
+            const bool had = !sel_.empty();
             const PickResult r = m_->pick(viewer_, sel_, h.pick);
             app_.play(kSfxClick);
             if (r.act) applyAction(r.action);
+            // A fresh pick-up can become a drag.
+            dragArmed_ = canDrag && !r.act && !had && !sel_.empty() && h.pick.kind == Pick::CardPick;
+            dragZone_ = h.pick.zone;
+            pressX_ = in.mx;
+            pressY_ = in.my;
         } else {
             sel_.clear();
+        }
+    }
+    if (dragArmed_) {
+        if (overlay || !myTurn || sel_.empty()) {
+            dragArmed_ = dragging_ = false;
+        } else if (!dragging_ && in.down && std::abs(in.mx - pressX_) + std::abs(in.my - pressY_) >= kDragStart) {
+            dragging_ = true;
+        } else if (!in.down) {
+            // Let go: a drag drops the cards; a click without moving leaves
+            // them picked up for a second click, as before.
+            if (dragging_) {
+                // Where the mouse is, or failing that the middle, left or right
+                // of the top dragged card (a near miss still lands).
+                Hit h = hitTest(sc);
+                if (!dragged_.empty()) {
+                    const Rect& top = dragged_.front().second;
+                    const float my = top.y + top.h / 2;
+                    for (float mx : {top.x + top.w / 2, top.x + 8, top.x + top.w - 8}) {
+                        if (h.any && h.pick.zone != dragZone_) break;
+                        h = hitTest(sc, mx, my);
+                    }
+                }
+                if (h.any && h.pick.zone != dragZone_) {
+                    const PickResult r = m_->pick(viewer_, sel_, h.pick);
+                    if (r.act) {
+                        app_.play(kSfxClick);
+                        applyAction(r.action);
+                    }
+                }
+                sel_.clear(); // a drop that didn't fit puts the cards back
+            }
+            dragArmed_ = dragging_ = false;
         }
     }
     if (!overlay && in.rclick) sel_.clear();
@@ -686,9 +793,20 @@ bool TableScreen::frame(double dt) {
             app_.play(kSfxWin);
             resultSound_ = true;
         }
-        g.panel(kScreenW / 2 - 280, 200, 560, 290, Color{12, 34, 20, 245}, kGold);
-        g.textCentered(asciiText(m_->resultText()), kScreenW / 2, 230, kGold, Font::Big);
+        // The result line decides the box's width; past the screen's it wraps.
+        const std::string result = asciiText(m_->resultText());
+        const float maxW = kScreenW - 120;
+        const float tw = g.textWidth(result, Font::Big);
+        const float bw = std::clamp(tw + 80, 560.0f, maxW);
+        g.panel(kScreenW / 2 - bw / 2, 200, bw, 290, Color{12, 34, 20, 245}, kGold);
         float ry = 290;
+        if (tw <= bw - 60) {
+            g.textCentered(result, kScreenW / 2, 230, kGold, Font::Big);
+        } else {
+            const float h = g.textWrapped(result, 0, 0, bw - 60, kGold, Font::Big, false);
+            g.textWrapped(result, kScreenW / 2 - (bw - 60) / 2, 222, bw - 60, kGold, Font::Big);
+            ry = std::max(ry, 222 + h + 16);
+        }
         if (!solo) {
             int place = 1;
             for (int s : m_->standings()) {

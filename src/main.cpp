@@ -21,7 +21,7 @@ int main(int argc, char** argv) {
     tabletop::SingleCopy single(info);
     // Test runs (--shot, --prefs) may run beside a normal copy.
     bool testRun = false;
-    for (int i = 1; i < argc; ++i) testRun = testRun || std::string(argv[i]) == "--shot" || std::string(argv[i]) == "--prefs";
+    for (int i = 1; i < argc; ++i) testRun = testRun || std::string(argv[i]) == "--shot" || std::string(argv[i]) == "--mouse" || std::string(argv[i]) == "--prefs";
     if (!testRun && !single.claim()) return 0;
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
@@ -46,6 +46,19 @@ int main(int argc, char** argv) {
             if (a == "--shot" && i + 2 < argc) {
                 app.shotPath = argv[++i];
                 app.shotAt = SDL_atof(argv[++i]);
+            } else if (a == "--mouse" && i + 1 < argc) {
+                // Steps split by ';', e.g. "w 1; d 740 280; m 600 260; u 340 232".
+                std::string all = argv[++i];
+                size_t pos = 0;
+                while (pos <= all.size()) {
+                    size_t end = all.find(';', pos);
+                    if (end == std::string::npos) end = all.size();
+                    const std::string one = all.substr(pos, end - pos);
+                    char k = 0;
+                    float x = 0, y = 0;
+                    if (SDL_sscanf(one.c_str(), " %c %f %f", &k, &x, &y) >= 2) app.mouseSteps.push_back({k, x, y});
+                    pos = end + 1;
+                }
             } else if (a == "--tutorial" && i + 1 < argc) {
                 const std::string game = argv[++i];
                 const int nexts = (i + 1 < argc && argv[i + 1][0] != '-') ? SDL_atoi(argv[++i]) : 0;

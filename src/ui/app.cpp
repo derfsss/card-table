@@ -784,6 +784,19 @@ void App::drawLauncher() {
 
 void App::frame(double dt) {
     clock_ += dt;
+    // --mouse: scripted mouse steps for testing, one a frame (after any wait).
+    if (!mouseSteps.empty() && clock_ >= mouseWaitUntil_) {
+        const MouseStep st = mouseSteps.front();
+        mouseSteps.erase(mouseSteps.begin());
+        if (st.kind == 'w') {
+            mouseWaitUntil_ = clock_ + st.x;
+        } else {
+            in.mx = st.x;
+            in.my = st.y;
+            if (st.kind == 'd') in.click = in.down = true;
+            if (st.kind == 'u') in.down = false;
+        }
+    }
     SDL_SetRenderDrawColor(gfx.sdl(), 10, 40, 20, 255);
     SDL_RenderClear(gfx.sdl());
     // While the Settings window is open, everything under it is drawn but

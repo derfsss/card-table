@@ -3,6 +3,7 @@
 // summaries and the result.
 #pragma once
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "cards/match.hpp"
@@ -28,6 +29,7 @@ private:
     };
     void drawScene(const Scene& sc);
     void drawZone(const Zone& z, bool hover, int hoverIndex);
+    void drawOneCard(const SceneCard& c, const Rect& r, bool hovered);
     void drawTags(const Scene& sc);
     void drawTracks(const Scene& sc);
     void drawSidebar(const Scene& sc);
@@ -35,6 +37,7 @@ private:
     float drawTopStrip(); // the header; returns where the strip's left part ends
     void drawPrompt(const std::string& prompt, float left, float right);
     Hit hitTest(const Scene& sc) const;
+    Hit hitTest(const Scene& sc, float mx, float my) const;
     void runComputers(double dt);
     void applyAction(const Action& a);
     void undo();
@@ -77,6 +80,11 @@ private:
     double aiWait_ = 0.8;
     bool resultShown_ = false, resultSound_ = false;
     std::vector<Pick> sel_;
+    // Dragging picked-up cards (solitaire).
+    bool dragArmed_ = false, dragging_ = false;
+    float pressX_ = 0, pressY_ = 0;
+    int dragZone_ = -1;
+    std::vector<std::pair<SceneCard, Rect>> dragged_; // drawn last, this frame
     std::string rulesText_;
 };
 
