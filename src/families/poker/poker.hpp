@@ -43,12 +43,12 @@ int bestOf(const std::vector<Card>& hole, const std::vector<Card>& board);
 // Omaha: the best hand using exactly two of the hole cards and three of the
 // board. With fewer than three board cards: the best two hole cards alone.
 int bestOmaha(const std::vector<Card>& hole, const std::vector<Card>& board);
-// The showdown box: the best five (Omaha: two hole and three board cards)
-// split into `lit`, the cards that make the rank, with the kickers needed to
-// tell it from another shown hand of `others` (their values), and `rest`:
-// the other kickers, then the cards not used. Returns the hand's value.
-int scoringCards(const std::vector<Card>& hole, const std::vector<Card>& board, bool omaha,
-                 const std::vector<int>& others, std::vector<Card>& lit, std::vector<Card>& rest);
+// The showdown box: `lit` is the best five of `own` and `shared` (Omaha: two
+// own and three shared), the own ones first, each group with the cards that
+// make the rank first; `rest` the cards not used, own ones first. ownUsed:
+// how many of the five are own cards. Returns the hand's value.
+int scoringCards(const std::vector<Card>& own, const std::vector<Card>& shared, bool omaha, std::vector<Card>& lit,
+                 std::vector<Card>& rest, int& ownUsed);
 // The Chen score of two hole cards, doubled to stay whole: about 0 (7-2
 // offsuit) to 40 (a pair of Aces).
 int chenScore(Card a, Card b);
@@ -94,10 +94,14 @@ public:
     bool isLegal(const Action& a) const override;
     std::vector<Action> legalActions(int seat) const override;
     std::vector<int> standings() const override { return chips::standingsByChips(chips_, outOrder_); }
-    std::string resultText() const override { return chips::resultByChips(*this, chips_, outOrder_); }
+    std::string resultText() const override;
+    // Chips, or the hand a seat went out on.
+    std::string resultScore(int s) const override;
     PickResult pick(int viewer, std::vector<Pick>& sel, const Pick& p) const override;
     bool seatOut(int s) const override { return at(out_, s) != 0; }
-    bool cardSummaries() const override { return true; }
+    // The big box only for a showdown (rows of cards); a hand won by folds
+    // gets the smaller text box.
+    bool cardSummaries() const override { return !pauseRows().empty(); }
 
 protected:
     PokerMatch(const Setup& s, Betting b, int startChips);
@@ -112,6 +116,16 @@ protected:
     // The value of seat s's hand at the showdown, and the cards it shows.
     virtual int showdownValue(int s) const = 0;
     virtual std::vector<Card> shownCards(int s) const { return at(holes_, s); }
+    // The showdown box's two groups of a seat's cards: its own (hole cards;
+    // Stud: face down) and the others (the board; Stud: face up).
+    virtual void showdownGroups(int s, std::vector<Card>& own, std::vector<Card>& shared) const {
+        own = shownCards(s);
+        shared = board_;
+    }
+    // The line under the showdown box's head saying what the rows show, and
+    // whether each row says how many own and shared cards play ("(2+3)").
+    virtual std::string showdownKey() const { return ""; }
+    virtual bool showdownCounts() const { return false; }
     // Omaha: a hand is two hole cards and three of the board.
     virtual bool omahaRule() const { return false; }
     // A line for the end-of-hand summary about the next hand ("\nThe blinds go up...").
@@ -183,6 +197,7 @@ protected:
     std::vector<std::vector<Card>> holes_;
     std::vector<Card> board_, runout_, deck_;
     std::vector<int> chips_, committed_, total_, startStack_, outOrder_;
+    std::vector<int> outHand_; // the hand each seat went out on (0: still in, or out from the start)
     std::vector<int> folded_, acted_, betWhenActed_, shown_, out_, winners_; // flags
     std::vector<int> calledOn_, raisedOn_; // bit k: called / bet or raised on street k, this hand
     int phase_ = kBetting;

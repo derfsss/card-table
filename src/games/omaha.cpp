@@ -214,7 +214,8 @@ public:
         b.lay = Lay::Row;
         b.showEmpty = true;
         for (Card c : board_) b.cards.push_back(SceneCard{c});
-        b.x = kScreenW / 2 - (5 * kCardW + 4 * 6) / 2;
+        const int bn = std::max(1, static_cast<int>(board_.size())); // centred as it grows
+        b.x = kScreenW / 2 - (static_cast<float>(bn) * kCardW + static_cast<float>(bn - 1) * 6) / 2;
         b.y = 255;
         b.label = "Pot " + std::to_string(pot());
         sc.zones.push_back(b);
@@ -253,6 +254,9 @@ protected:
     void newHand() override { startHand(nullptr); }
     int showdownValue(int s) const override { return bestOmaha(at(holes_, s), board_); }
     bool omahaRule() const override { return true; }
+    std::string showdownKey() const override {
+        return "Lit: the five cards that play, always two of the player's own first, then three from the board.";
+    }
     std::string nextHandNote() const override {
         if (risingEvery() && (handNo_ - 1) % risingEvery() == 0 && handNo_ > 1)
             return "\nThe blinds go up to " + std::to_string(smallBlind()) + " / " + std::to_string(bigBlind()) + ".";

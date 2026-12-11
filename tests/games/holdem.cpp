@@ -54,12 +54,16 @@ void holdemTests() {
         // The big blind has the option: check or raise, but not fold for free.
         CHECK(m->waitingOn() == std::vector<int>{1});
         CHECK(!m->isLegal({kFold, 1, {}}) && m->isLegal({kCheck, 1, {}}) && hasRaise(*m, 1));
+        // The prompt names the buttons: a raise (a bet is already in), not a bet.
+        const Scene bb = m->scene(1, {});
+        CHECK(bb.prompt == "Nothing to call. Check or raise?");
+        for (const Button& b : bb.buttons) CHECK(b.label.find(':') == std::string::npos);
         CHECK(m->apply({kCheck, 1, {}}));
         // After the flop the player who is not the dealer acts first.
         CHECK(m->waitingOn() == std::vector<int>{1});
         const Scene sc = m->scene(0, {});
         for (const Zone& z : sc.zones)
-            if (z.id == 1) CHECK(z.cards.size() == 3 && z.label == "Pot 40");
+            if (z.id == 1) CHECK(z.cards.size() == 3 && z.label == "Pot 40" && z.x == kScreenW / 2 - (3 * kCardW + 2 * 6) / 2);
         // Seat 0 sees its own Aces, not seat 1's Kings.
         for (const Zone& z : sc.zones)
             if (z.id == kZoneOpponent + 1)
@@ -128,9 +132,10 @@ void holdemTests() {
         std::string t = showdown({C(kAce, kClubs), C(4, kDiamonds)}, {C(9, kClubs), C(9, kHearts)},
                                  {C(2, kSpades), C(3, kHearts), C(5, kClubs), C(9, kDiamonds), C(kKing, kSpades)});
         CHECK(t.find("A wins the pot (2000) with a straight to the Five") != std::string::npos);
-        // Rows: the cards that make the hand first (a wheel's Ace last), then the rest.
-        CHECK(t.find("A: [5C 4D 3H 2S AC] KS 9D - a straight to the Five *") != std::string::npos);
-        CHECK(t.find("B: [9C 9H 9D] KS 5C 3H 2S - three Nines\n") != std::string::npos);
+        // Rows: the five that play, own cards first, each group with the cards that make the
+        // hand first (a wheel's Ace last), then the rest; how many own and board cards play.
+        CHECK(t.find("A: [4D AC 5C 3H 2S] KS 9D - a straight to the Five (2+3) *") != std::string::npos);
+        CHECK(t.find("B: [9C 9H 9D KS 5C] 3H 2S - three Nines (2+3)\n") != std::string::npos);
         CHECK(t.find("Board") == std::string::npos);
         // A flush beats a straight; a full house beats a flush.
         t = showdown({C(kAce, kHearts), C(2, kHearts)}, {C(8, kClubs), C(9, kClubs)},
@@ -143,14 +148,15 @@ void holdemTests() {
         t = showdown({C(kAce, kHearts), C(kQueen, kClubs)}, {C(kAce, kSpades), C(kJack, kClubs)},
                      {C(kAce, kDiamonds), C(7, kHearts), C(4, kSpades), C(3, kClubs), C(2, kDiamonds)});
         CHECK(t.find("A wins the pot (2000) with a pair of Aces") != std::string::npos);
-        // Equal pairs: the kicker that decides it is lit too, the others are not.
-        CHECK(t.find("A: [AH AD QC] 7H 4S 3C 2D - a pair of Aces *") != std::string::npos);
-        CHECK(t.find("B: [AS AD JC] 7H 4S 3C 2D - a pair of Aces\n") != std::string::npos);
+        // Equal pairs: every card that plays is lit, kickers too.
+        CHECK(t.find("A: [AH QC AD 7H 4S] 3C 2D - a pair of Aces (2+3) *") != std::string::npos);
+        CHECK(t.find("B: [AS JC AD 7H 4S] 3C 2D - a pair of Aces (2+3)\n") != std::string::npos);
         t = showdown({C(2, kHearts), C(3, kClubs)}, {C(4, kSpades), C(5, kClubs)},
                      {C(kAce, kSpades), C(kKing, kSpades), C(kQueen, kSpades), C(kJack, kSpades), C(10, kSpades)});
         // Winners are named from the dealer's left.
         CHECK(t.find("B and A split the pot (2000) with a royal flush") != std::string::npos);
-        CHECK(t.find("A: [AS KS QS JS 10S] 3C 2H - a royal flush *") != std::string::npos);
+        CHECK(t.find("A: [AS KS QS JS 10S] 3C 2H - a royal flush (0+5) *") != std::string::npos);
+
     }
 
     // ---- Folding: the last player in takes the pot; the game ends with all the chips --
@@ -167,7 +173,21 @@ void holdemTests() {
         CHECK(e->apply({kRaise, 0, {1000}}) && e->apply({kCall, 1, {}}));
         CHECK(e->over());
         CHECK(e->standings() == (std::vector<int>{0, 1}));
-        CHECK(e->resultText() == "A wins with 2000 chips!");
+        CHECK(e->resultText() == "A wins with 2000 chips! Everyone else is out of chips.");
+        // The result box: chips, or the hand a player went out on.
+        // The showdown row: the five that play lit, own cards first, and how many of each.
+        bool rowA = false;
+        for (const PauseRow& r : e->pauseRows())
+            if (r.name == "A") {
+                rowA = true;
+                CHECK(r.lit == (std::vector<Card>{C(kAce, kSpades), C(kAce, kHearts), C(kJack, kClubs), C(9, kSpades), C(7, kDiamonds)}));
+                CHECK(r.rest == (std::vector<Card>{C(3, kHearts), C(2, kClubs)}));
+                CHECK(r.text == "a pair of Aces (2+3)");
+            }
+        CHECK(rowA);
+        const auto lines = e->resultLines();
+
+        CHECK(lines.size() == 2 && lines[0].score == "2000 chips" && lines[1].score == "out in hand 1");
     }
 
     // ---- The Betting option (added last, so old saves still load) ----------------------

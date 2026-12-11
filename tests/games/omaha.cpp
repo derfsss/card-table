@@ -70,7 +70,23 @@ void omahaTests() {
                      {C(9, kClubs), C(8, kDiamonds), C(2, kClubs), C(2, kDiamonds)},
                      {C(10, kSpades), C(kJack, kDiamonds), C(kQueen, kClubs), C(kKing, kHearts), C(2, kSpades)});
         CHECK(t.find("A wins the pot (2000) with a straight to the Ace") != std::string::npos);
+        // The row: two own cards first, then three from the board, all five lit; then the rest.
+        auto m = deal(s, {{C(kAce, kHearts), C(10, kHearts), C(4, kDiamonds), C(5, kSpades)},
+                          {C(9, kClubs), C(8, kDiamonds), C(2, kClubs), C(2, kDiamonds)}},
+                      {C(10, kSpades), C(kJack, kDiamonds), C(kQueen, kClubs), C(kKing, kHearts), C(2, kSpades)}, 0);
+        CHECK(m->apply({kRaise, 0, {1000}}) && m->apply({kCall, 1, {}}));
+        bool rowA = false;
+        for (const PauseRow& r : m->pauseRows())
+            if (r.name == "A") {
+                rowA = true;
+                CHECK(r.lit == (std::vector<Card>{C(kAce, kHearts), C(10, kHearts), C(kKing, kHearts), C(kQueen, kClubs),
+                                                  C(kJack, kDiamonds)}));
+                CHECK(r.rest == (std::vector<Card>{C(5, kSpades), C(4, kDiamonds), C(10, kSpades), C(2, kSpades)}));
+                CHECK(r.text == "a straight to the Ace"); // always 2 + 3: said once, in the head
+            }
+        CHECK(rowA && m->pauseText().find("two of the player's own first") != std::string::npos);
     }
+
 
     // ---- Pot limit: a raise is at most the pot, counting the call ---------------------
     {
@@ -90,7 +106,7 @@ void omahaTests() {
         CHECK(m->waitingOn() == std::vector<int>{1});
         CHECK(raises(*m, 1).front() == 20 && raises(*m, 1).back() == 120 && !m->isLegal({kRaise, 1, {121}}));
         bool potLabel = false;
-        for (const Button& b : m->scene(1, {}).buttons) potLabel = potLabel || b.label == "Pot: 120";
+        for (const Button& b : m->scene(1, {}).buttons) potLabel = potLabel || b.label == "Pot 120";
         CHECK(potLabel);
     }
 
