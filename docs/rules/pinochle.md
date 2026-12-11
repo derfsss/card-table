@@ -127,7 +127,9 @@ the same hand, the declaring side wins.
 - **Throwing in:** as declarer, before your first lead, press **Throw in**.
 - **Playing:** click a card; cards you may not play are greyed out.
 - Bids, meld, trick points and the scores are on the name plates and in
-  the sidebar; each meld is listed in the log.
+  the sidebar (each side's score so far, then this hand's meld and trick
+  points); each meld is listed in the log, laid out on the table during
+  the first trick, and shown as cards in the end-of-hand box.
 
 ## Computer players
 

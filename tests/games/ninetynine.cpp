@@ -163,6 +163,29 @@ void ninetyNineTests() {
         CHECK(deal({0, 0, 0}, s, {90, 0, 0}, &m) == (std::vector<int>{0, 0, 0}));
         CHECK(!m->over());
         CHECK(sidebarHas(m->scene(0, {}), "Game 2 of 3"));
+        CHECK(sidebarHas(m->scene(0, {}), "A: 0, earlier games 212"));
+    }
+    // The end-of-deal box breaks each score down; C declared a bid of 1 and failed.
+    {
+        Match* m = nullptr;
+        CHECK(deal({0, 0, 1}, s3, {}, &m) == (std::vector<int>{52, 50, 0}));
+        CHECK(m->pauseText().find("2 tricks + 20 bonus + 30 (C failed) = +52") != std::string::npos);
+        CHECK(m->pauseText().find("0 tricks + 20 bonus + 30 (C failed) = +50") != std::string::npos);
+    }
+    // Each bid lies by its owner, its value shown only to the owner; the
+    // dealer is marked in words.
+    {
+        auto m = classic::rigNinetyNine(s3, fiveCards());
+        bid(*m);
+        const Scene sc = m->scene(0, {});
+        for (const Zone& z : sc.zones) {
+            if (z.id == 10) CHECK(z.label == "Your bid: 2" && z.y > 560);
+            if (z.id == 11) CHECK(z.label == "Bid cards" && z.x < 300 && !z.cards[0].up);
+            if (z.id == 12) CHECK(z.label == "Bid cards" && z.x > 900);
+        }
+        bool dealer = false;
+        for (const SeatTag& t : sc.tags) dealer |= t.seat == 2 && t.line2.find("(dealer)") != std::string::npos;
+        CHECK(dealer);
     }
 
     // Clicking three cards then Bid.

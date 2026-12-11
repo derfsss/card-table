@@ -95,6 +95,43 @@ void pitchTests() {
         CHECK(classic::rigPitch(ns, r)->legalActions(0).size() == 4);
     }
 
+    // The dealer's prompt says it may take the bid at the same number (its
+    // buttons include it); the others' says "more than". Smudge is explained.
+    {
+        classic::Rig r = splitHand({});
+        r.dealer = 3;
+        r.hands = {r.hands[0], r.hands[1], r.hands[0], r.hands[1]};
+        auto m = classic::rigPitch(testSetup(g, 4, 3), r);
+        bool smudge = false;
+        for (const Button& b : m->scene(0, {}).buttons) smudge |= b.label == "Smudge (all 6 tricks)";
+        CHECK(smudge);
+        CHECK(m->apply({kBid, 0, {2}}));
+        CHECK(m->scene(1, {}).prompt == "Your bid: more than 2, or pass.");
+        CHECK(m->apply({kBid, 1, {0}}));
+        CHECK(m->apply({kBid, 2, {0}}));
+        const Scene sc = m->scene(3, {});
+        CHECK(sc.prompt == "You are the dealer: take the bid at 2, bid higher, or pass.");
+        CHECK(!sc.buttons.empty() && sc.buttons[1].label == "2");
+        bool dealer = false;
+        for (const SeatTag& t : sc.tags) dealer |= t.seat == 3 && t.line2.find("(dealer)") != std::string::npos;
+        CHECK(dealer);
+    }
+
+    // The result box: a score on every line, the winner (who went out) first.
+    {
+        bool over = false;
+        auto m = classic::rigPitch(testSetup(g, 2, 3), splitHand({9, 10}));
+        CHECK(m->apply({kBid, 0, {2}}));
+        CHECK(m->apply({kBid, 1, {0}}));
+        playOut(*m);
+        over = m->over();
+        CHECK(over);
+        const auto lines = m->resultLines();
+        CHECK(lines.size() == 2 && lines[0].score == "11 points" && lines[0].place == 1);
+        CHECK(lines.size() == 2 && lines[1].score == "11 points" && lines[1].place == 2);
+        CHECK(m->resultText().find("made the bid to reach 11") != std::string::npos);
+    }
+
     // Scoring as traced above: bid 2 made, bid 3 set back.
     CHECK(bidAndPlay(2, {}) == (std::vector<int>{2, 1}));
     CHECK(bidAndPlay(3, {}) == (std::vector<int>{-3, 1}));

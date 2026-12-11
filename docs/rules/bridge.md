@@ -132,8 +132,9 @@ lapse at the end of each round.
 - **Bidding:** the buttons show the bids at one level, for example
   "2 Clubs ... 2 NT". Change the level with **Level -** and **Level +**,
   then click a strain. **Pass**, and **Double** or **Redouble** when they
-  are allowed, are on the same row. The auction is in the sidebar and the
-  log; each player's last call is on their name plate.
+  are allowed, are on the same row. The auction is in the sidebar, a line
+  for each player from the dealer ("Hugo: 1D, 3NT"), and in the log; each
+  player's last call is on their name plate.
 - **Playing:** click a card; cards you may not play are greyed out. When
   you are the declarer, the dummy's cards are face up across the table:
   on the dummy's turn, click one of them.

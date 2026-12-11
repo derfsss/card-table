@@ -133,6 +133,10 @@ public:
         return seatName(st[0]) + " wins" + what + " with " + std::to_string(top) + " points!";
     }
 
+    std::string resultScore(int seat) const override {
+        return countOf((rubber() ? totals_ : scores_)[static_cast<size_t>(seat)], "point");
+    }
+
     // ---- Tutorial -----------------------------------------------------------
 
     std::vector<TutorialNote> tutorialTour(int viewer) const override {
@@ -247,7 +251,7 @@ public:
             if (phase_ == kPlaying) l += "  tricks " + std::to_string(won_[static_cast<size_t>(s)]);
             if (bidShown(s, viewer)) l += "  bid " + std::to_string(bidOf(bidCards_[static_cast<size_t>(s)]));
             if (s == premiumSeat_) l += premium_ == kReveal ? "  (revealed)" : "  (declared)";
-            if (s == dealer_) l += "  (D)";
+            if (s == dealer_) l += "  (dealer)";
             line2[static_cast<size_t>(s)] = l;
         }
         addTable(sc, viewer, n, counts, line2, waitingOn());
@@ -261,22 +265,6 @@ public:
                 }
         if (!trick_.empty()) addCentre(sc, viewer, n, trick_, -1);
         else if (!lastTrick_.empty()) addCentre(sc, viewer, n, lastTrick_, lastWinner_);
-        // Everyone's bid cards, in a column at the left of the table.
-        for (int s = 0; s < n; ++s) {
-            const auto& b = bidCards_[static_cast<size_t>(s)];
-            if (b.empty()) continue;
-            Zone z;
-            z.id = kZoneBids + s;
-            z.lay = Lay::Row;
-            z.scale = 0.5f;
-            z.x = 330;
-            z.y = 190 + 85 * static_cast<float>(s);
-            const bool up = bidShown(s, viewer);
-            z.label = s == viewer ? "Your bid: " + std::to_string(bidOf(b))
-                                  : seatName(s) + (up ? "'s bid: " + std::to_string(bidOf(b)) : "'s bid");
-            for (Card c : b) z.cards.push_back(up ? SceneCard{c, true} : SceneCard{kNoCard, false});
-            sc.zones.push_back(z);
-        }
         const auto waiting = waitingOn();
         const bool myTurn = seated && std::find(waiting.begin(), waiting.end(), viewer) != waiting.end();
         if (seated) {
@@ -288,6 +276,7 @@ public:
             }
             sc.zones.push_back(handZone(shown, playable, phase_ == kBidding && myTurn ? sel : std::vector<Pick>{}));
         }
+        addBids(sc, viewer);
         switch (phase_) {
         case kBidding:
             if (myTurn) {
@@ -327,7 +316,9 @@ public:
         sc.sidebar.push_back("");
         for (int s : standings()) {
             std::string l = seatName(s) + ": " + std::to_string(scores_[static_cast<size_t>(s)]);
-            if (rubber()) l += "   (rubber " + std::to_string(totals_[static_cast<size_t>(s)]) + ")";
+            // At the end the last game is in the rubber total too.
+            if (rubber() && phase_ == kOver) l = seatName(s) + ": rubber total " + std::to_string(totals_[static_cast<size_t>(s)]);
+            else if (rubber()) l += ", earlier games " + std::to_string(totals_[static_cast<size_t>(s)]);
             sc.sidebar.push_back(l);
         }
         return sc;
@@ -473,6 +464,41 @@ private:
         return s == premiumSeat_ && premium_ != kNone && phase_ != kBidding && phase_ != kOver;
     }
 
+    // Each seat's bid cards beside its own hand: below a side seat's cards,
+    // right of the top seat's, left of your own. Not at the end (the result
+    // box would cover them).
+    void addBids(Scene& sc, int viewer) const {
+        if (phase_ == kOver) return;
+        const int n = seats(), view = viewer < 0 ? 0 : viewer;
+        float handX = kScreenW / 2 - 60;
+        for (const Zone& z : sc.zones)
+            if (z.id == kZoneHand) handX = z.x;
+        for (int s = 0; s < n; ++s) {
+            const auto& b = bidCards_[static_cast<size_t>(s)];
+            if (b.empty()) continue;
+            Zone z;
+            z.id = kZoneBids + s;
+            z.lay = Lay::Row;
+            z.scale = 0.55f;
+            const bool up = bidShown(s, viewer);
+            z.label = s == viewer ? "Your bid: " + std::to_string(bidOf(b)) : up ? "Bid " + std::to_string(bidOf(b)) : "Bid cards";
+            for (Card c : b) z.cards.push_back(up ? SceneCard{c, true} : SceneCard{kNoCard, false});
+            const Rect r = zoneRect(z);
+            const SeatPlace sp = seatPlace(s, view, n);
+            if (sp.side == 0) {
+                z.x = std::max(8.0f, handX - r.w - 30);
+                z.y = 610;
+            } else if (sp.side == 2) {
+                z.x = sp.x + 100;
+                z.y = sp.y - 10;
+            } else {
+                z.x = sp.x - r.w / 2;
+                z.y = sp.y + 62;
+            }
+            sc.zones.push_back(z);
+        }
+    }
+
     bool premiumAllowed(int p) const {
         if (p == kNone) return true;
         if (!premiumsOn()) return false;
@@ -545,16 +571,21 @@ private:
         sum << "End of deal " << dealNo_ << "\n\n";
         for (int s = 0; s < n; ++s) {
             const bool m = made(s);
-            int g = won_[static_cast<size_t>(s)] + (m ? bonus : 0);
+            const int took = won_[static_cast<size_t>(s)];
+            int g = took + (m ? bonus : 0);
+            // The points, part by part: "1 trick + 20 bonus + 30 (Esme failed)".
+            std::string parts = countOf(took, "trick");
+            if (m && bonus) parts += " + " + std::to_string(bonus) + " bonus";
+            const std::string what = premium_ == kReveal ? "revealing" : "declaring";
             if (premium_ != kNone) {
-                if (s == premiumSeat_ && premOk) g += prem;
-                if (s != premiumSeat_ && !premOk) g += prem;
+                if (s == premiumSeat_ && premOk) g += prem, parts += " + " + std::to_string(prem) + " for " + what;
+                if (s != premiumSeat_ && !premOk) g += prem, parts += " + " + std::to_string(prem) + " (" + seatName(premiumSeat_) + " failed)";
             }
             lastGain_[static_cast<size_t>(s)] = g;
             scores_[static_cast<size_t>(s)] += g;
             const int bid = bidOf(bidCards_[static_cast<size_t>(s)]);
-            sum << seatName(s) << ": bid " << bid << ", took " << won_[static_cast<size_t>(s)] << (m ? " - made it" : "")
-                << ": +" << g << "   total " << scores_[static_cast<size_t>(s)] << "\n";
+            sum << seatName(s) << ": bid " << bid << ", took " << took << (m ? " - made it" : "") << "\n   " << parts
+                << " = +" << g << ", total " << scores_[static_cast<size_t>(s)] << "\n";
             note(seatName(s) + " bid " + std::to_string(bid) + " (" + listCards(bidCards_[static_cast<size_t>(s)]) +
                  ") and took " + std::to_string(won_[static_cast<size_t>(s)]) + (m ? ": made it." : "."));
         }
