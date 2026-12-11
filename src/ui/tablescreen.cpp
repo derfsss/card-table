@@ -1346,7 +1346,7 @@ bool TableScreen::frame(double dt) {
         const float bw = std::clamp(std::max(tw + 80, linesW + 80), 560.0f, maxW);
         const float titleH = tw <= bw - 60 ? 60 : g.textWrapped(result, 0, 0, bw - 60, kGold, Font::Big, false) + 38;
         const float rowsH = 24 * static_cast<float>(st.size());
-        const float bh = std::max(290.0f, 30 + titleH + rowsH + 16 + 40 + 20);
+        const float bh = std::max(solo ? 200.0f : 290.0f, 30 + titleH + rowsH + 16 + 40 + 20); // solitaire: just the result
         const float by = std::min(200.0f, (kScreenH - bh) / 2);
         g.panel(kScreenW / 2 - bw / 2, by, bw, bh, Color{12, 34, 20, 255}, kGold);
         float ry = std::max(by + 90, by + 30 + titleH);
