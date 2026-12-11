@@ -648,11 +648,16 @@ public:
         return t;
     }
 
+    // The discard pile's top card. A deal can end in the middle of a buy (the
+    // stock runs out on the extra cards), with the pile empty: the table
+    // frozen behind the end-of-deal box still shows the buy.
+    std::string topDiscardName() const { return discard_.empty() ? "discard" : cardName(discard_.back()); }
+
     std::string tutorialHelp(int seat) const override {
         const std::string con = contractText(dealNo_);
         if (phase_ == kBuyPhase) {
             return seatName(turn_) + " is drawing from the stock, so you may " + r_.buy + " the " +
-                   cardName(discard_.back()) + " out of turn. You would also take " + numWord(r_.buyExtra) +
+                   topDiscardName() + " out of turn. You would also take " + numWord(r_.buyExtra) +
                    (r_.buyExtra == 1 ? " card" : " cards") + " from the stock, and you can't lay down or discard until "
                    "your own turn. You have " + std::to_string(buysLeft(seat)) + " " + r_.buys +
                    " left this deal. It is worth it when the card helps you make the contract (" + con +
@@ -660,7 +665,7 @@ public:
         }
         if (phase_ == kDrawPhase) {
             std::string t = "Your turn: first take a card. Click the stock for an unknown card";
-            if (mayTake(seat)) t += ", or the discard pile for the " + cardName(discard_.back());
+            if (mayTake(seat)) t += ", or the discard pile for the " + topDiscardName();
             t += ". ";
             if (isDown(seat)) {
                 t += "You have gone down, so now you just want to get rid of cards: draw, add what you can to the "
@@ -803,12 +808,12 @@ public:
         } else if (!mine) {
             if (phase_ == kBuyPhase)
                 sc.prompt = "Waiting for " + seatName(buyer_) + " to decide whether to " + r_.buy + " the " +
-                            cardName(discard_.back()) + ".";
+                            topDiscardName() + ".";
             else
                 sc.prompt = "Waiting for " + seatName(turn_) + (phase_ == kDrawPhase ? " to draw." : " to play.");
         } else if (phase_ == kBuyPhase) {
             sc.prompt = seatName(turn_) + " draws from the stock. " + capital(r_.buy) + " the " +
-                        cardName(discard_.back()) + "? (You also take " + numWord(r_.buyExtra) + " from the stock.)";
+                        topDiscardName() + "? (You also take " + numWord(r_.buyExtra) + " from the stock.)";
             sc.buttons.push_back({kBtnBuy, capital(r_.buy) + " it", true});
             sc.buttons.push_back({kBtnPass, "No thanks", true});
         } else if (phase_ == kDrawPhase) {

@@ -215,7 +215,7 @@ public:
                    "is a ten or picture card (a dealer blackjack); it pays 2 to 1. Fewer than a third of the "
                    "cards are tens, so it usually loses: most players say no.";
         }
-        if (seat != turn_ || myHand(seat) == nullptr) return "Waiting for " + seatName(turn_) + ".";
+        if (seat != turn_ || myHand(seat) == nullptr) return waitingText();
         const Hand& h = *myHand(seat);
         const Total t = totalOf(h.cards);
         const int up = upValue();
@@ -401,7 +401,7 @@ public:
                 sc.buttons.push_back({kBtnDouble, "Double", mayDouble(viewer)});
                 sc.buttons.push_back({kBtnSplit, "Split", maySplit(viewer)});
             } else {
-                sc.prompt = "Waiting for " + seatName(turn_) + ".";
+                sc.prompt = waitingText();
             }
             break;
         case kOver: sc.prompt = resultText(); break;
@@ -588,6 +588,11 @@ private:
         if (dealer_.empty()) return 0;
         const int p = pointsOf(dealer_[0]);
         return p == 1 ? 11 : p;
+    }
+    // Whose turn it is; after the last seat (turn_ == seats()) it is the
+    // dealer's, as on the table frozen behind the end-of-round box.
+    std::string waitingText() const {
+        return turn_ >= 0 && turn_ < seats() ? "Waiting for " + seatName(turn_) + "." : "The dealer plays.";
     }
     std::string shortUp() const { return dealer_.empty() ? "?" : cardName(dealer_[0]); }
 

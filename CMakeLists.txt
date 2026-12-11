@@ -13,6 +13,8 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 option(CARDTABLE_HEADLESS "Build only the games and the tests (no SDL)" OFF)
+# A program that checks every text drawn stays in its box (--audit DIR; docs/text-audit.md).
+option(CARDTABLE_TEXT_AUDIT "Build the program with the text audit" OFF)
 set(TABLETOP_HEADLESS ${CARDTABLE_HEADLESS} CACHE BOOL "" FORCE)
 set(TABLETOP_KIT_TESTS OFF CACHE BOOL "" FORCE)
 # On Windows SDL 3 and the C++ runtime are linked into CardTable.exe, so the
@@ -95,6 +97,9 @@ if(NOT CARDTABLE_HEADLESS)
   endforeach()
   target_link_libraries(cardtable PRIVATE cardtablecore tabletop::ui)
   target_compile_options(cardtable PRIVATE -Wall -Wextra)
+  if(CARDTABLE_TEXT_AUDIT)
+    target_compile_definitions(cardtable PRIVATE CARDTABLE_TEXT_AUDIT)
+  endif()
   # The program is CardTable.exe on Windows, CardTable on AmigaOS and
   # cardtable on Linux.
   if(WIN32 OR AMIGAOS4)

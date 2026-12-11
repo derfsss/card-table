@@ -58,7 +58,7 @@ static void arc(std::vector<SDL_FPoint>& out, float cx, float cy, float rad, flo
 
 // A rounded rectangle filled in pieces that don't overlap, so a see-through
 // colour stays even (card shadows).
-void fillRounded(tabletop::Renderer& g, float x, float y, float w, float h, float rad, Color c) {
+void fillRounded(Gfx& g, float x, float y, float w, float h, float rad, Color c) {
     rad = std::min(rad, std::min(w, h) / 2);
     g.fillRect(x + rad, y, w - 2 * rad, h, c);
     g.fillRect(x, y + rad, rad, h - 2 * rad, c);
@@ -75,7 +75,7 @@ void fillRounded(tabletop::Renderer& g, float x, float y, float w, float h, floa
 
 // A band of thickness t hugging the outside of a card: its inner edge follows
 // the card's rounded outline exactly, so it never covers the card.
-void cardRing(tabletop::Renderer& g, float x, float y, float w, float h, float t, Color c) {
+void cardRing(Gfx& g, float x, float y, float w, float h, float t, Color c) {
     const float rad = cardRadius(w);
     g.fillRect(x + rad, y - t, w - 2 * rad, t, c);
     g.fillRect(x + rad, y + h, w - 2 * rad, t, c);
@@ -102,7 +102,7 @@ void cardRing(tabletop::Renderer& g, float x, float y, float w, float h, float t
 // The chosen card back (App::useBack); the blue one when there is none.
 static SDL_Texture* gBack = nullptr;
 
-void drawCard(tabletop::Renderer& gfx, Card c, bool up, float x, float y, float w, float h, bool dim) {
+void drawCard(Gfx& gfx, Card c, bool up, float x, float y, float w, float h, bool dim) {
     std::string name = "card_back";
     if (up) name = isJoker(c) ? "card_joker" : "card_" + std::to_string(c);
     const Color tint = dim ? Color{170, 170, 170} : Color{255, 255, 255};
@@ -123,7 +123,7 @@ void drawCard(tabletop::Renderer& gfx, Card c, bool up, float x, float y, float 
 
 // ---- Rules panel ---------------------------------------------------------------
 
-bool rulesPanel(tabletop::Renderer& g, const tabletop::Input& in, const std::string& title, const std::string& text,
+bool rulesPanel(Gfx& g, const tabletop::Input& in, const std::string& title, const std::string& text,
                 float& scroll) {
     g.fillRect(0, 0, kScreenW, kScreenH, Color{0, 0, 0, 150});
     const float px = 140, py = 40, pw = 1000, ph = 640;
@@ -499,8 +499,7 @@ void App::drawSettings() {
         gfx.text("Your name", lx, ry + 7, kText, Font::Normal);
         const bool editing = editingName_ == 100;
         gfx.panel(cx, ry, 240, 34, editing ? Color{40, 60, 40} : Color{0, 0, 0, 90}, editing ? kGold : kPanelEdge);
-        gfx.text(e.playerName + (editing && static_cast<int>(clock_ * 2) % 2 ? "_" : ""), cx + 8, ry + 7, kText,
-                 Font::Normal);
+        nameField(e.playerName, editing, cx, ry, 240, 34);
         if (in.click && in.in(cx, ry, 240, 34) && !editing) {
             editingName_ = 100;
             SDL_StartTextInput(window_);
@@ -638,7 +637,10 @@ void App::drawBackChooser(float x, float w, float top) {
         backsError_.clear();
         useBack(); // the textures were remade
     }
-    if (!backsError_.empty()) gfx.text(backsError_, lx, ry + 30, Color{255, 170, 130}, Font::Small);
+    if (!backsError_.empty()) {
+        Font f = Font::Small;
+        gfx.text(gfx.fit(backsError_, w - 80, f), lx, ry + 30, Color{255, 170, 130}, f);
+    }
 }
 
 namespace {
@@ -698,6 +700,15 @@ void App::handleEvent(const SDL_Event& e) {
     in.handle(e);
 }
 
+// A name in its box (drawn already): a long one in a smaller font, then cut
+// short; while it is typed, its end shows, with the blinking cursor.
+void App::nameField(const std::string& name, bool editing, float x, float y, float w, float h) {
+    Font f = Font::Normal;
+    std::string shown = gfx.fit(name + (editing ? "_" : ""), w - 16, f, editing);
+    if (editing && static_cast<int>(clock_ * 2) % 2 == 0) shown.back() = ' ';
+    gfx.text(shown, x + 8, y + (h - gfx.lineHeight(f)) / 2, kText, f);
+}
+
 // ---- Launcher -------------------------------------------------------------------
 
 float App::drawSeats(const GameInfo& g, GamePrefs& p, float x0, float y) {
@@ -722,7 +733,7 @@ float App::drawSeats(const GameInfo& g, GamePrefs& p, float x0, float y) {
         // Name: click to edit, type, Enter to finish.
         const bool editing = editingName_ == i;
         gfx.panel(x, ry, 200, 28, editing ? Color{40, 60, 40} : Color{0, 0, 0, 90}, editing ? kGold : kPanelEdge);
-        gfx.text(s.name + (editing && static_cast<int>(clock_ * 2) % 2 ? "_" : ""), x + 8, ry + 4, kText, Font::Normal);
+        nameField(s.name, editing, x, ry, 200, 28);
         if (in.click && in.in(x, ry, 200, 28) && !editing) {
             editingName_ = i;
             SDL_StartTextInput(window_);
@@ -968,6 +979,9 @@ void App::drawLauncher() {
 
 void App::frame(double dt) {
     clock_ += dt;
+#ifdef CARDTABLE_TEXT_AUDIT
+    if (!auditDir.empty()) auditStep();
+#endif
     // --mouse: scripted mouse steps for testing, one a frame (after any wait).
     if (!mouseSteps.empty() && clock_ >= mouseWaitUntil_) {
         const MouseStep st = mouseSteps.front();
@@ -1001,12 +1015,14 @@ void App::frame(double dt) {
             const GameInfo* sel = findGame(settings.lastGame);
             drawLauncher();
             in = saved;
+            CT_AUDIT_LAYER(2);
             if (sel && !rulesPanel(gfx, in, sel->name, rulesText(sel->id), rulesScroll_)) showRules_ = false;
         } else {
             drawLauncher();
         }
     }
     in = realIn;
+    CT_AUDIT_LAYER(3);
     if (showSettings_) drawSettings();
     if (pendingStart_) {
         const Setup s = *pendingStart_;
@@ -1024,6 +1040,9 @@ void App::frame(double dt) {
     }
     if (gfx.takeClicked()) audio.play(kSfxClick);
     audio.update();
+#ifdef CARDTABLE_TEXT_AUDIT
+    if (!auditDir.empty()) auditPicture();
+#endif
     if (shotAt >= 0 && clock_ >= shotAt && !shotPath.empty()) {
         if (SDL_Surface* s = SDL_RenderReadPixels(gfx.sdl(), nullptr)) {
             SDL_SaveBMP(s, shotPath.c_str());

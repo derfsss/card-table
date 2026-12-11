@@ -21,7 +21,7 @@ int main(int argc, char** argv) {
     tabletop::SingleCopy single(info);
     // Test runs (--shot, --prefs) may run beside a normal copy.
     bool testRun = false;
-    for (int i = 1; i < argc; ++i) testRun = testRun || std::string(argv[i]) == "--shot" || std::string(argv[i]) == "--mouse" || std::string(argv[i]) == "--prefs";
+    for (int i = 1; i < argc; ++i) testRun = testRun || std::string(argv[i]) == "--shot" || std::string(argv[i]) == "--mouse" || std::string(argv[i]) == "--prefs" || std::string(argv[i]) == "--audit";
     if (!testRun && !single.claim()) return 0;
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
@@ -70,7 +70,29 @@ int main(int argc, char** argv) {
                 if (a == "--demo") app.debugStart(game, seed, true, extra < 0 ? 2 : extra, -1);
                 else app.debugStart(game, seed, false, 1, extra);
             }
+#ifdef CARDTABLE_TEXT_AUDIT
+            else if (a == "--audit" && i + 1 < argc) {
+                app.auditDir = argv[++i];
+            } else if (a == "--audit-pictures") {
+                app.auditPictures = true;
+            } else if (a == "--audit-only" && i + 1 < argc) {
+                app.auditOnly = argv[++i];
+            }
+#endif
         }
+#ifdef CARDTABLE_TEXT_AUDIT
+        // The audit runs as fast as it can draw, at a steady 60 frames a
+        // second of game time, and ignores the mouse and keys.
+        if (!app.auditDir.empty()) {
+            SDL_SetRenderVSync(renderer, 0);
+            while (!app.wantsQuit()) {
+                SDL_Event e;
+                while (SDL_PollEvent(&e))
+                    if (e.type == SDL_EVENT_QUIT) app.handleEvent(e);
+                app.frame(1.0 / 60);
+            }
+        } else
+#endif
         tabletop::runLoop(window, renderer, testRun ? nullptr : &single, app, argc, argv);
     }
     SDL_DestroyWindow(window);

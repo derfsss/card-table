@@ -163,6 +163,10 @@ void soakOne(const GameInfo& info, int n, std::uint64_t seed, int k, SoakStats& 
     auto m = createMatch(s);
     CHECK(m != nullptr);
     if (!m) return;
+    // As on the screen: the table each end-of-hand box shows is kept, and is
+    // drawn below for every seat (its turn may be past the last seat).
+    m->keepTables(true);
+    int pauseSeen = m->pauseId();
     tabletop::Rng ai(seed * 31 + 7), clicks(seed * 17 + 3), hide(seed + 99);
     // hideFrom must really hide something: in a game with more than one seat,
     // some seat's copy must look different from where another seat sits.
@@ -234,6 +238,11 @@ void soakOne(const GameInfo& info, int n, std::uint64_t seed, int k, SoakStats& 
         }
         CHECK(m->apply(a));
         ++st.actions;
+        if (m->pauseId() != pauseSeen) {
+            pauseSeen = m->pauseId();
+            if (const auto pt = m->pauseTable())
+                for (int v = -1; v < n; ++v) CHECK(!sceneText(pt->scene(v, {})).empty());
+        }
         if (guard % 97 == 0) {
             auto copy = loadMatch(saveMatch(*m));
             CHECK(copy && saveMatch(*copy) == saveMatch(*m));

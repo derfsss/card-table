@@ -8,6 +8,7 @@
 
 #include "cards/match.hpp"
 #include "tabletop/rng.hpp"
+#include "tabletop/ui/render.hpp"
 
 namespace ct {
 
@@ -21,6 +22,13 @@ public:
     bool frame(double dt);
     const Match& match() const { return *m_; }
     int autoNext = 0; // testing: press the tutorial's Next this many times
+#ifdef CARDTABLE_TEXT_AUDIT
+    // The text audit: the person's moves made for them, every box closed
+    // after a frame, the rest played out at once after auditCap frames.
+    bool auditAuto = false;
+    int auditCap = 2500;
+    std::string auditPhase() const;
+#endif
 
 private:
     struct Hit {
@@ -28,9 +36,22 @@ private:
         Pick pick;
     };
     void drawScene(const Scene& sc);
-    void drawZone(const Zone& z, bool hover, int hoverIndex);
+    void drawZone(const Zone& z, bool hover, int hoverIndex, float labelLeft, float labelRight);
     void drawOneCard(const SceneCard& c, const Rect& r, bool hovered);
     void drawTags(const Scene& sc);
+    // Where the things that grow with names go this frame (drawScene).
+    struct TagBox {
+        Rect r;
+        std::string name, l2;
+        tabletop::Font nameFont = tabletop::Font::Normal;
+    };
+    void layoutTable(const Scene& sc);
+    // s in maxW: a smaller font (smaller), then the seats' names in it cut
+    // short, then s itself.
+    std::string fitNames(const std::string& s, float maxW, tabletop::Font& f, bool smaller) const;
+    Rect sidebarBox_{0, 0, 0, 0};
+    std::vector<std::string> sidebarLines_;
+    std::vector<TagBox> tagBoxes_;
     void drawTracks(const Scene& sc);
     void drawSidebar(const Scene& sc);
     // The end-of-hand box: 0 while open, 1 Continue, 2 Skip to the end.
@@ -96,6 +117,17 @@ private:
     int dragZone_ = -1;
     std::vector<std::pair<SceneCard, Rect>> dragged_; // drawn last, this frame
     std::string rulesText_;
+#ifdef CARDTABLE_TEXT_AUDIT
+    int auditHeld_ = 0, auditFrames_ = 0, auditEnd_ = 0;
+    bool auditPress(); // true once a box has been up a frame
+    void auditHuman(); // the person's move, made by the computer
+    bool auditFrame(); // the end of a frame; true: leave the table
+#else
+    static constexpr bool auditAuto = false;
+    bool auditPress() { return false; }
+    void auditHuman() {}
+    bool auditFrame() { return false; }
+#endif
 };
 
 } // namespace ct

@@ -1,6 +1,7 @@
 // The Card Table program: the launcher (pick a game, seats and options),
 // the table screen that draws any game's Scene, settings and saves.
 #pragma once
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -8,6 +9,7 @@
 
 #include "cards/match.hpp"
 #include "ui/cardbacks.hpp"
+#include "ui/gfx.hpp"
 #include "tabletop/ui/app.hpp"
 #include "tabletop/ui/audio.hpp"
 #include "tabletop/ui/render.hpp"
@@ -68,7 +70,7 @@ public:
     void toLauncher();
     void play(Sfx s) { audio.play(s); }
 
-    tabletop::Renderer gfx;
+    Gfx gfx;
     tabletop::Input in;
     tabletop::Audio audio;
     Settings settings;
@@ -106,6 +108,7 @@ private:
     void loadGamePrefs(const std::string& id, const std::string& text);
     bool makeFolders(const std::string& root);
     void drawLauncher();
+    void nameField(const std::string& name, bool editing, float x, float y, float w, float h);
     GamePrefs& prefsFor(const GameInfo& g);
     // The player rows; returns the y below the last one.
     float drawSeats(const GameInfo& g, GamePrefs& p, float x, float y);
@@ -137,21 +140,38 @@ private:
     bool showSettings_ = false;
     int settingsTab_ = 0;
     Settings edit_; // the Settings window's copy until Apply
+#ifdef CARDTABLE_TEXT_AUDIT
+public:
+    std::string auditDir; // --audit DIR: tour every screen, report text past its box
+    std::string auditOnly; // --audit-only GAME: that game's screens only
+    bool auditPictures = false; // --audit-pictures: a picture of each table as well
+
+private:
+    void auditStep();    // textaudit.cpp: the tour, a step a frame
+    void auditPicture(); // a picture of the frame that found a new problem
+    std::vector<std::function<bool(int)>> auditJobs_;
+    size_t auditJob_ = 0;
+    int auditK_ = 0;
+    bool auditBuilt_ = false;
+    float auditLastScroll_ = -1;
+    std::string auditBase_;
+    std::string auditShotName_;
+#endif
 };
 
 // The "How to play" panel: draws the rules text, scrolled; false when closed.
-bool rulesPanel(tabletop::Renderer& gfx, const tabletop::Input& in, const std::string& title, const std::string& text,
+bool rulesPanel(Gfx& gfx, const tabletop::Input& in, const std::string& title, const std::string& text,
                 float& scroll);
 
 // The card art's corner radius at a drawn width.
 float cardRadius(float w);
 // A rounded rectangle filled in pieces that don't overlap (card shadows).
-void fillRounded(tabletop::Renderer& g, float x, float y, float w, float h, float rad, tabletop::Color c);
+void fillRounded(Gfx& g, float x, float y, float w, float h, float rad, tabletop::Color c);
 // A band of thickness t hugging the outside of a card's rounded outline.
-void cardRing(tabletop::Renderer& g, float x, float y, float w, float h, float t, tabletop::Color c);
+void cardRing(Gfx& g, float x, float y, float w, float h, float t, tabletop::Color c);
 
 // Draws one card (face or back) at x, y with the given size.
-void drawCard(tabletop::Renderer& gfx, Card c, bool up, float x, float y, float w, float h, bool dim = false);
+void drawCard(Gfx& gfx, Card c, bool up, float x, float y, float w, float h, bool dim = false);
 
 // Plain-ASCII version of text for the bitmap fonts (suit symbols become words).
 std::string asciiText(const std::string& s);

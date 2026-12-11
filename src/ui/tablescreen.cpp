@@ -13,6 +13,8 @@ const Color kText{250, 246, 232}, kDimText{200, 210, 200}, kGold{236, 196, 90};
 const Color kPanel{10, 30, 18, 200}, kPanelEdge{120, 160, 120, 200};
 constexpr float kRaise = 14;
 constexpr float kButtonsY = 505;
+constexpr float kLogX = 1096; // the log, bottom right (not in solitaire)
+constexpr float kTrackLabelW = 130; // a scoring track's label, at most
 
 // The same pacing as Pioneer: seconds between computer moves at Slow,
 // Normal, Fast and Instant. At Instant a whole burst of moves runs each frame.
@@ -369,7 +371,10 @@ void TableScreen::runComputers(double dt) {
                 who = s;
                 break;
             }
-        if (who < 0) return;
+        if (who < 0) {
+            auditHuman();
+            return;
+        }
         const SeatSetup& seat = m_->setup().seats[static_cast<size_t>(who)];
         auto h = m_->hiddenCopy(who, hideRng_);
         const Action a = h->aiAction(who, seat.level, aiRng_);
@@ -389,12 +394,22 @@ bool TableScreen::summaryClosesItself() const {
 
 // ---- Drawing --------------------------------------------------------------
 
-void TableScreen::drawZone(const Zone& z, bool hover, int hoverIndex) {
+void TableScreen::drawZone(const Zone& z, bool hover, int hoverIndex, float labelLeft, float labelRight) {
     auto& g = app_.gfx;
     const float cw = kCardW * z.scale, ch = kCardH * z.scale;
-    if (!z.label.empty()) {
+    if (!z.label.empty() && labelRight - labelLeft > 20) {
+        // Centred over the zone, moved along (still over it) or cut short to
+        // stay in its room.
         const Rect zr = zoneRect(z);
-        g.textCentered(asciiText(z.label), zr.x + zr.w / 2, z.y - 20, kDimText, Font::Small);
+        Font f = Font::Small;
+        const std::string l = fitNames(asciiText(z.label), labelRight - labelLeft, f, false);
+        const float w = g.textWidth(l, f);
+        float cx = std::clamp(zr.x + zr.w / 2, labelLeft + w / 2, labelRight - w / 2);
+        cx = std::clamp(cx, zr.x, zr.x + zr.w);
+        // Above a raised (picked) card of its own, too.
+        const bool raised = std::any_of(z.cards.begin(), z.cards.end(), [](const SceneCard& c) { return c.sel; });
+        const float ly = z.y - 20 - (raised ? kRaise * z.scale : 0);
+        if (cx - w / 2 >= labelLeft - 1 && cx + w / 2 <= labelRight + 1) g.textCentered(l, cx, ly, kDimText, f);
     }
     if (z.cards.empty() || z.lay == Lay::Pile) {
         if ((z.showEmpty || z.target) && z.cards.empty()) {
@@ -547,43 +562,156 @@ bool TableScreen::onlyComputersLeft() const {
     return true;
 }
 
-void TableScreen::drawTags(const Scene& sc) {
+// ---- What grows with the players' names ------------------------------------
+// A long name makes a name plate, the sidebar and some labels wider. Each
+// gets the room up to its neighbours; where a line still doesn't fit, the
+// names in it are shortened first ("WWWWW...'s bid"), so the numbers stay.
+
+std::string TableScreen::fitNames(const std::string& s, float maxW, Font& f, bool smaller) const {
     auto& g = app_.gfx;
+    if (g.textWidth(s, f) <= maxW) return s;
+    if (smaller && f != Font::Small) {
+        f = Font::Small;
+        if (g.textWidth(s, f) <= maxW) return s;
+    }
+    std::vector<std::string> names;
+    size_t longest = 0;
+    for (int i = 0; i < m_->seats(); ++i) {
+        const std::string& n = m_->seatName(i);
+        if (n.size() > 4 && s.find(n) != std::string::npos &&
+            std::find(names.begin(), names.end(), n) == names.end()) {
+            names.push_back(n);
+            longest = std::max(longest, n.size());
+        }
+    }
+    // Longest first, so a name inside another ("Ann" in "Anna") isn't cut twice.
+    std::sort(names.begin(), names.end(), [](const std::string& a, const std::string& b) { return a.size() > b.size(); });
+    for (size_t keep = longest; keep-- > 3 && !names.empty();) {
+        std::string t = s;
+        for (const std::string& n : names) {
+            if (n.size() <= keep) continue;
+            const std::string shortN = n.substr(0, keep) + "...";
+            for (size_t at = 0; (at = t.find(n, at)) != std::string::npos; at += shortN.size()) t.replace(at, n.size(), shortN);
+        }
+        if (g.textWidth(t, f) <= maxW) return t;
+    }
+    return g.fit(s, maxW, f);
+}
+
+void TableScreen::layoutTable(const Scene& sc) {
+    auto& g = app_.gfx;
+    const bool solo = findGame(m_->setup().game)->solo;
+    auto overlapsY = [](const Rect& r, float top, float bottom) { return r.y < bottom && r.y + r.h > top; };
+
+    // The sidebar: top left (solitaire: top right, when shown), as wide as
+    // its lines up to the first cards to its right.
+    sidebarBox_ = {0, 0, 0, 0};
+    sidebarLines_.clear();
+    if (!sc.sidebar.empty() && !(solo && !showInfo_)) {
+        const float lh = g.lineHeight(Font::Small) + 2;
+        float natural = 0;
+        for (const std::string& s : sc.sidebar) natural = std::max(natural, g.textWidth(asciiText(s), Font::Small));
+        const float h = lh * static_cast<float>(sc.sidebar.size()) + 14, y = 38;
+        float w = std::max(200.0f, natural + 20);
+        if (solo) {
+            w = std::min(w, kScreenW / 2);
+            sidebarBox_ = {kScreenW - w - 8, y, w, h};
+        } else {
+            float bound = kScreenW;
+            auto block = [&](const Rect& r) {
+                if (r.w > 0 && overlapsY(r, y, y + h) && r.x > 108) bound = std::min(bound, r.x - 6);
+            };
+            for (const Zone& z : sc.zones)
+                if (!z.cards.empty() || z.showEmpty || z.target) {
+                    const Rect zr = zoneRect(z);
+                    block(zr);
+                    if (!z.label.empty()) block(Rect{zr.x, z.y - 20, zr.w, g.lineHeight(Font::Small)});
+                }
+            for (const Track& t : sc.tracks) {
+                const float lw = std::min(kTrackLabelW, g.textWidth(asciiText(t.label), Font::Small));
+                block(Rect{t.x - lw - 10, t.y - 3, lw + 10 + t.w, 24});
+            }
+            // Room for each name plate on its rows at its narrowest (150).
+            for (const SeatTag& t : sc.tags) {
+                const float th = t.line2.empty() ? 26.0f : 42.0f;
+                block(Rect{t.x - 75, t.y - th / 2, 150, th});
+            }
+            w = std::min(w, std::max(150.0f, bound - 8));
+            sidebarBox_ = {8, y, w, h};
+        }
+        for (const std::string& s : sc.sidebar) {
+            Font f = Font::Small;
+            sidebarLines_.push_back(fitNames(asciiText(s), sidebarBox_.w - 20, f, false));
+        }
+    }
+
+    // The name plates: each between its neighbours on its row (split half
+    // way), the sidebar and the log, moved in from an edge before cut.
+    tagBoxes_.clear();
+    const Rect logBox = solo ? Rect{0, 0, 0, 0} : Rect{kLogX, 440, 178, 272};
     for (const SeatTag& t : sc.tags) {
-        const std::string name = m_->seatName(t.seat);
-        const std::string l2 = asciiText(t.line2);
-        const float w = std::max({150.0f, g.textWidth(name, Font::Normal) + 24, g.textWidth(l2, Font::Small) + 20});
-        const float h = l2.empty() ? 26.0f : 42.0f;
-        g.panel(t.x - w / 2, t.y - h / 2, w, h, t.active ? Color{70, 52, 10, 220} : kPanel,
-                t.active ? kGold : kPanelEdge);
-        g.textCentered(name, t.x, t.y - h / 2 + 4, t.active ? kGold : kText, Font::Normal);
-        if (!l2.empty()) g.textCentered(l2, t.x, t.y - h / 2 + 23, kDimText, Font::Small);
+        TagBox tb;
+        const std::string name = m_->seatName(t.seat), l2 = asciiText(t.line2);
+        const float h = l2.empty() ? 26.0f : 42.0f, top = t.y - h / 2, bottom = top + h;
+        const float natural =
+            std::max({150.0f, g.textWidth(name, Font::Normal) + 24, g.textWidth(l2, Font::Small) + 20});
+        float left = 4, right = kScreenW - 4;
+        for (const SeatTag& o : sc.tags) {
+            if (&o == &t || o.x == t.x) continue;
+            const float oh = o.line2.empty() ? 26.0f : 42.0f;
+            if (o.y - oh / 2 >= bottom || o.y + oh / 2 <= top) continue;
+            if (o.x < t.x) left = std::max(left, (o.x + t.x) / 2 + 3);
+            else right = std::min(right, (o.x + t.x) / 2 - 3);
+        }
+        for (const Rect& r : {sidebarBox_, logBox}) {
+            if (r.w <= 0 || !overlapsY(r, top, bottom)) continue;
+            if (r.x + r.w <= t.x) left = std::max(left, r.x + r.w + 6);
+            else if (r.x >= t.x) right = std::min(right, r.x - 6);
+        }
+        const float w = std::min(natural, std::max(60.0f, right - left));
+        const float cx = std::clamp(t.x, left + w / 2, std::max(left + w / 2, right - w / 2));
+        tb.r = {cx - w / 2, top, w, h};
+        tb.nameFont = Font::Normal;
+        tb.name = fitNames(name, w - 16, tb.nameFont, true);
+        Font f2 = Font::Small;
+        tb.l2 = fitNames(l2, w - 14, f2, false);
+        tagBoxes_.push_back(tb);
     }
 }
 
-void TableScreen::drawSidebar(const Scene& sc) {
-    if (sc.sidebar.empty()) return;
+void TableScreen::drawTags(const Scene& sc) {
+    auto& g = app_.gfx;
+    for (size_t i = 0; i < sc.tags.size() && i < tagBoxes_.size(); ++i) {
+        const SeatTag& t = sc.tags[i];
+        const TagBox& b = tagBoxes_[i];
+        const float cx = b.r.x + b.r.w / 2;
+        g.panel(b.r.x, b.r.y, b.r.w, b.r.h, t.active ? Color{70, 52, 10, 220} : kPanel, t.active ? kGold : kPanelEdge);
+        const float nh = g.lineHeight(b.nameFont);
+        g.textCentered(b.name, cx, b.r.y + 4 + (g.lineHeight(Font::Normal) - nh) / 2, t.active ? kGold : kText, b.nameFont);
+        if (!b.l2.empty()) g.textCentered(b.l2, cx, b.r.y + 23, kDimText, Font::Small);
+    }
+}
+
+void TableScreen::drawSidebar(const Scene&) {
+    if (sidebarBox_.w <= 0) return;
     auto& g = app_.gfx;
     const bool solo = findGame(m_->setup().game)->solo;
-    if (solo && !showInfo_) return;
+    if (solo) CT_AUDIT_LAYER(1); // solitaire's Info: opened over the cards on purpose
     const float lh = g.lineHeight(Font::Small) + 2;
-    float w = 0;
-    for (const std::string& s : sc.sidebar) w = std::max(w, g.textWidth(asciiText(s), Font::Small));
-    w = std::max(200.0f, w + 20);
-    const float h = lh * static_cast<float>(sc.sidebar.size()) + 14;
-    const float x = solo ? kScreenW - w - 8 : 8, y = 38;
-    g.panel(x, y, w, h, solo ? Color{10, 30, 18, 240} : kPanel, kPanelEdge);
-    float ty = y + 7;
-    for (const std::string& s : sc.sidebar) {
-        g.text(asciiText(s), x + 10, ty, kText, Font::Small);
+    const Rect& r = sidebarBox_;
+    g.panel(r.x, r.y, r.w, r.h, solo ? Color{10, 30, 18, 240} : kPanel, kPanelEdge);
+    float ty = r.y + 7;
+    for (const std::string& s : sidebarLines_) {
+        g.text(s, r.x + 10, ty, kText, Font::Small);
         ty += lh;
     }
+    CT_AUDIT_LAYER(0);
 }
 
 void TableScreen::drawLog() {
     if (findGame(m_->setup().game)->solo) return;
     auto& g = app_.gfx;
-    const float x = 1096, y = 440, w = 178, h = 272;
+    const float x = kLogX, y = 440, w = 178, h = 272;
     g.panel(x, y, w, h, kPanel, kPanelEdge);
     // The newest lines this seat may see, wrapped, newest at the bottom.
     std::vector<std::string> lines;
@@ -705,8 +833,48 @@ void TableScreen::drawScene(const Scene& sc) {
         }
     }
     dragged_.clear();
-    for (const Zone& z : sc.zones)
-        drawZone(z, hover.any && hover.pick.zone == z.id, hover.pick.kind == Pick::CardPick ? hover.pick.index : -1);
+    layoutTable(sc);
+    // The room each zone's label has: up to the nearest cards, name plate or
+    // sidebar beside it on its line, half way to the next label, and the
+    // screen's edges.
+    const float lh = app_.gfx.lineHeight(Font::Small);
+    for (const Zone& z : sc.zones) {
+        const Rect zr = zoneRect(z);
+        const float cx = zr.x + zr.w / 2, top = z.y - 20, bottom = top + lh;
+        float left = 4, right = kScreenW - 4;
+        auto block = [&](const Rect& r) {
+            if (r.w <= 0 || r.y >= bottom || r.y + r.h <= top) return;
+            if (r.x + r.w <= cx) left = std::max(left, r.x + r.w + 6);
+            else if (r.x >= cx) right = std::min(right, r.x - 6);
+        };
+        for (const Zone& o : sc.zones) {
+            if (&o == &z) continue;
+            Rect r = zoneRect(o);
+            // A raised (picked) card stands above its zone.
+            if (std::any_of(o.cards.begin(), o.cards.end(), [](const SceneCard& c) { return c.sel; })) {
+                r.y -= kRaise * o.scale;
+                r.h += kRaise * o.scale;
+            }
+            if (!o.cards.empty() || o.showEmpty || o.target) block(r); // cards, or an empty place's outline
+            if (!o.label.empty() && o.y - 20 < bottom && o.y - 20 + lh > top) {
+                const float ox = r.x + r.w / 2;
+                if (ox < cx) left = std::max(left, (ox + cx) / 2 + 4);
+                else if (ox > cx) right = std::min(right, (ox + cx) / 2 - 4);
+            }
+        }
+        // A label right under a plate or the sidebar can't be seen: none.
+        bool covered = false;
+        for (const TagBox& t : tagBoxes_) {
+            covered = covered || (t.r.y < bottom && t.r.y + t.r.h > top && t.r.x <= cx && cx <= t.r.x + t.r.w);
+            block(t.r);
+        }
+        const Rect& sb = sidebarBox_;
+        covered = covered || (sb.w > 0 && sb.y < bottom && sb.y + sb.h > top && sb.x <= cx && cx <= sb.x + sb.w);
+        block(sidebarBox_);
+        if (covered) left = right = cx;
+        drawZone(z, hover.any && hover.pick.zone == z.id, hover.pick.kind == Pick::CardPick ? hover.pick.index : -1,
+                 left, right);
+    }
     for (const auto& [c, r] : dragged_) drawOneCard(c, r, false);
     drawTracks(sc);
     drawTags(sc);
@@ -720,8 +888,9 @@ void TableScreen::drawTracks(const Scene& sc) {
         if (t.max <= 0 || t.w <= 0) continue;
         const float h = 18;
         if (!t.label.empty()) {
-            const std::string l = asciiText(t.label);
-            g.text(l, t.x - g.textWidth(l, Font::Small) - 10, t.y + 1, t.active ? kGold : kText, Font::Small);
+            Font f = Font::Small;
+            const std::string l = fitNames(asciiText(t.label), kTrackLabelW, f, false);
+            g.text(l, t.x - g.textWidth(l, f) - 10, t.y + 1, t.active ? kGold : kText, f);
         }
         g.panel(t.x - 4, t.y - 3, t.w + 8, h + 6, Color{96, 62, 30, 235}, t.active ? kGold : Color{60, 38, 18});
         const float step = t.w / static_cast<float>(t.max);
@@ -790,23 +959,43 @@ bool TableScreen::frame(double dt) {
         showMenu_ = true;
     }
     if (topButton("Rules")) showRules_ = true;
-    if (!skipping_ && !showPause_ && onlyComputersLeft() && topButton("Skip to the end")) skipping_ = true;
+    if (!skipping_ && !showPause_ && onlyComputersLeft() && (topButton("Skip to the end") || auditAuto)) skipping_ = true;
     if (solo) {
         if (topButton("Undo", !m_->history().empty())) undo();
         if (topButton(showInfo_ ? "Hide info" : "Info")) showInfo_ = !showInfo_;
     }
 
     // The game's own buttons: a row above the hand, or (solo) the top strip's left.
-    float rowW = 0;
-    for (const Button& b : sc.buttons) rowW += g.textWidth(asciiText(b.label), Font::Normal) + 40 + 10;
-    float x = solo ? stripLeft_ : (kScreenW - rowW) / 2;
+    // They stay between the left edge and the log (or, solo, the top
+    // buttons): a smaller font when they don't fit, then narrower buttons
+    // with their labels cut short.
+    const float rowLeft = solo ? stripLeft_ : 8, rowRight = solo ? bx - 6 : kLogX - 8;
+    Font bf = solo ? Font::Small : Font::Normal;
+    float pad = 40;
+    auto rowWidth = [&] {
+        float w = 0;
+        for (const Button& b : sc.buttons) w += g.textWidth(asciiText(b.label), bf) + pad + 10;
+        return w - 10;
+    };
+    float rowW = rowWidth();
+    if (rowW > rowRight - rowLeft && bf == Font::Normal) {
+        bf = Font::Small;
+        pad = 24;
+        rowW = rowWidth();
+    }
+    const float squeeze = rowW > rowRight - rowLeft && !sc.buttons.empty()
+                              ? (rowRight - rowLeft + 10) / static_cast<float>(sc.buttons.size()) - 10
+                              : 0;
+    if (squeeze > 0) rowW = rowRight - rowLeft;
+    float x = solo ? rowLeft : std::clamp((kScreenW - rowW) / 2, rowLeft, std::max(rowLeft, rowRight - rowW));
     const float y = solo ? 4 : kButtonsY, bh = solo ? 24 : 34;
     for (const Button& b : sc.buttons) {
-        const std::string label = asciiText(b.label);
-        const float w = g.textWidth(label, solo ? Font::Small : Font::Normal) + 40;
+        std::string label = asciiText(b.label);
+        const float w = squeeze > 0 ? std::min(squeeze, g.textWidth(label, bf) + pad) : g.textWidth(label, bf) + pad;
+        Font lf = bf;
+        if (squeeze > 0) label = fitNames(label, w - 12, lf, false); // "Ask Annabel..." rather than "Ask An..."
         if (g.button(overlay || !myTurn || tutorialHolds ? tabletop::Input{} : in, x, y, w, bh, label,
-                     b.enabled && myTurn, false,
-                     solo ? Font::Small : Font::Normal)) {
+                     b.enabled && myTurn, false, bf)) {
             consumed = true;
             const PickResult r = m_->pick(viewer_, sel_, {Pick::ButtonPick, -1, -1, b.id});
             if (r.act) applyAction(r.action);
@@ -818,7 +1007,9 @@ bool TableScreen::frame(double dt) {
 
     if (tutorial_ && !m_->over()) {
         const size_t before = m_->history().size();
+        CT_AUDIT_LAYER(1);
         drawTutorial(sc, myTurn, overlay);
+        CT_AUDIT_LAYER(0);
         consumed = consumed || m_->history().size() != before ||
                    (tutorialBox_.w > 0 && tutorialBox_.contains(in.mx, in.my));
     }
@@ -871,6 +1062,7 @@ bool TableScreen::frame(double dt) {
     runComputers(dt);
 
     // ---- Overlays -----------------------------------------------------------
+    CT_AUDIT_LAYER(2);
     const tabletop::Input none{};
     if (coverFor_ >= 0 && !showPause_) {
         g.fillRect(0, 0, kScreenW, kScreenH, Color{0, 20, 8, 235});
@@ -878,7 +1070,9 @@ bool TableScreen::frame(double dt) {
         g.textCentered("Pass the screen to " + name, kScreenW / 2, 280, kGold, Font::Big);
         g.textCentered("Everyone else, look away: " + name + "'s cards are about to be shown.", kScreenW / 2, 330,
                        kText, Font::Normal);
-        if (g.button(in, kScreenW / 2 - 140, 390, 280, 44, "I'm " + name + ": show my cards")) {
+        const std::string show = "I'm " + name + ": show my cards";
+        const float sw = std::min(kScreenW - 40, std::max(280.0f, g.textWidth(show, Font::Normal) + 40));
+        if (g.button(in, kScreenW / 2 - sw / 2, 390, sw, 44, show) || auditPress()) {
             coverFor_ = -1;
             app_.play(kSfxTurn);
         }
@@ -901,7 +1095,9 @@ bool TableScreen::frame(double dt) {
             return false;
         }
     } else if (showPause_) {
-        if (const int closed = drawPause(dt)) {
+        int closed = drawPause(dt);
+        if (!closed && auditPress()) closed = 1;
+        if (closed) {
             showPause_ = false;
             pauseTable_.reset();
             if (closed == 2) skipping_ = true;
@@ -960,7 +1156,66 @@ bool TableScreen::frame(double dt) {
     }
     (void)none;
     flush();
+    return !auditFrame();
+}
+
+#ifdef CARDTABLE_TEXT_AUDIT
+std::string TableScreen::auditPhase() const {
+    if (coverFor_ >= 0 && !showPause_) return "pass-the-screen cover";
+    if (showMenu_) return "menu";
+    if (showPause_) return "end-of-hand box";
+    if (m_->over() && !resultShown_) return "result box";
+    if (showRules_) return "How to play";
+    return tutorial_ ? "tutorial, playing" : "playing";
+}
+
+bool TableScreen::auditPress() {
+    if (!auditAuto || ++auditHeld_ < 2) return false;
+    auditHeld_ = 0;
     return true;
 }
+
+void TableScreen::auditHuman() {
+    if (!auditAuto || tutorial_ || m_->over() || showPause_ || coverFor_ >= 0) return;
+    for (int s : m_->waitingOn()) {
+        if (m_->setup().seats[static_cast<size_t>(s)].ai) continue;
+        if (!auditPress()) return;
+        auto h = m_->hiddenCopy(s, hideRng_);
+        applyAction(h->aiAction(s, 2, aiRng_));
+        return;
+    }
+}
+
+bool TableScreen::auditFrame() {
+    if (!auditAuto) return false;
+    ++auditFrames_;
+    const GameInfo* info = findGame(m_->setup().game);
+    if (auditFrames_ == 3 && info && info->solo) showInfo_ = true;
+    if (auditFrames_ == 5) showRules_ = true;
+    if (auditFrames_ == 7) showRules_ = false;
+    if (auditFrames_ > auditCap && !m_->over()) {
+        // Enough seen: the rest at once, then the result box.
+        for (int i = 0; i < 2000000 && !m_->over(); ++i) {
+            const auto w = m_->waitingOn();
+            if (w.empty()) break;
+            const int s = w.front();
+            auto h = m_->hiddenCopy(s, hideRng_);
+            const auto before = m_->history().size();
+            applyAction(h->aiAction(s, 2, aiRng_));
+            if (m_->history().size() == before) break;
+        }
+        showPause_ = false;
+        pauseTable_.reset();
+        coverFor_ = -1;
+        if (!m_->over()) return true;
+    }
+    if (m_->over() && !showPause_ && !resultShown_) {
+        ++auditEnd_;
+        if (auditEnd_ == 3) showMenu_ = true;
+        if (auditEnd_ >= 5) return true;
+    }
+    return auditFrames_ > auditCap + 4000;
+}
+#endif
 
 } // namespace ct

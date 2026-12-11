@@ -278,6 +278,11 @@ The program also has options for testing:
 | `--mouse "STEPS"` | Scripted mouse, one step a frame: `m X Y` move, `d X Y` press, `u X Y` release, `w SECONDS` wait (logical 1280 x 720 positions) |
 | `--prefs FOLDER` | Keep the saves and settings folders in FOLDER |
 
+A build with `-DCARDTABLE_TEXT_AUDIT=ON` adds `--audit FOLDER`. It visits
+every screen of every game with the longest names allowed, and reports any
+text that goes past its box, off the screen or under something else. See
+[docs/text-audit.md](docs/text-audit.md).
+
 ### Project layout
 
 | Path | Contents |
@@ -289,6 +294,7 @@ The program also has options for testing:
 | `tests/` | The test runner and each game's rule tests |
 | `docs/rules/` | Each game's rules page, also shown in the program |
 | `docs/DESIGN.md` | How the program is built: the `Match` interface, settings, tutorials |
+| `docs/text-audit.md` | The text audit: checking every text stays in its box |
 | `tools/` | Scripts that generate the card art, the icon and the sound effects |
 | `packaging/` | The program icon for each system (from `tools/art/make_icon.py`) |
 | `kit/` | tabletop-kit (submodule) |
