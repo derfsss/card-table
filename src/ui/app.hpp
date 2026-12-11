@@ -145,6 +145,7 @@ public:
     std::string auditDir; // --audit DIR: tour every screen, report text past its box
     std::string auditOnly; // --audit-only GAME: that game's screens only
     bool auditPictures = false; // --audit-pictures: a picture of each table as well
+    bool auditShort = false;    // --audit-short-names: everyday names instead of 16 W's
 
 private:
     void auditStep();    // textaudit.cpp: the tour, a step a frame
@@ -156,6 +157,7 @@ private:
     float auditLastScroll_ = -1;
     std::string auditBase_;
     std::string auditShotName_;
+    int auditResultShot_ = -1;
 #endif
 };
 
@@ -172,6 +174,9 @@ void cardRing(Gfx& g, float x, float y, float w, float h, float t, tabletop::Col
 
 // Draws one card (face or back) at x, y with the given size.
 void drawCard(Gfx& gfx, Card c, bool up, float x, float y, float w, float h, bool dim = false);
+
+// A computer player's name for a seat (the launcher's default).
+std::string computerName(int seat);
 
 // Plain-ASCII version of text for the bitmap fonts (suit symbols become words).
 std::string asciiText(const std::string& s);

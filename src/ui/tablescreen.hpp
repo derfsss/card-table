@@ -36,22 +36,29 @@ private:
         Pick pick;
     };
     void drawScene(const Scene& sc);
-    void drawZone(const Zone& z, bool hover, int hoverIndex, float labelLeft, float labelRight);
+    struct LabelPlace {
+        std::vector<std::string> lines; // none: no room
+        float cx = 0, y = 0;            // the first line's centre and top
+    };
+    LabelPlace placeLabel(const Scene& sc, const Zone& z, float left, float right) const;
+    void drawZone(const Zone& z, bool hover, int hoverIndex, const LabelPlace& label);
     void drawOneCard(const SceneCard& c, const Rect& r, bool hovered);
     void drawTags(const Scene& sc);
     // Where the things that grow with names go this frame (drawScene).
     struct TagBox {
         Rect r;
-        std::string name, l2;
+        std::string name, l2, l3; // l3: the second line's end, when it needs two
         tabletop::Font nameFont = tabletop::Font::Normal;
     };
     void layoutTable(const Scene& sc);
     // s in maxW: a smaller font (smaller), then the seats' names in it cut
     // short, then s itself.
-    std::string fitNames(const std::string& s, float maxW, tabletop::Font& f, bool smaller) const;
+    // cut false: no final cut (the names as short as they go; may not fit).
+    std::string fitNames(const std::string& s, float maxW, tabletop::Font& f, bool smaller, bool cut = true) const;
     Rect sidebarBox_{0, 0, 0, 0};
     std::vector<std::string> sidebarLines_;
     std::vector<TagBox> tagBoxes_;
+    Rect buttonsBox_{0, 0, 0, 0}; // the game's buttons, this frame
     void drawTracks(const Scene& sc);
     void drawSidebar(const Scene& sc);
     // The end-of-hand box: 0 while open, 1 Continue, 2 Skip to the end.

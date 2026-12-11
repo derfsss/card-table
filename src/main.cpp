@@ -73,6 +73,8 @@ int main(int argc, char** argv) {
 #ifdef CARDTABLE_TEXT_AUDIT
             else if (a == "--audit" && i + 1 < argc) {
                 app.auditDir = argv[++i];
+            } else if (a == "--audit-short-names") {
+                app.auditShort = true;
             } else if (a == "--audit-pictures") {
                 app.auditPictures = true;
             } else if (a == "--audit-only" && i + 1 < argc) {

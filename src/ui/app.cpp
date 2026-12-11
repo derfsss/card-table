@@ -14,9 +14,9 @@ const Color kPanel{10, 30, 18, 215}, kPanelEdge{120, 160, 120, 200};
 const char* kLevels[] = {"", "Beginner", "Normal", "Expert"};
 const char* kSpeeds[] = {"Slow", "Normal", "Fast", "Instant"};
 const char* kComputerNames[] = {"Ada", "Bram", "Cleo", "Dev", "Esme", "Finn", "Greta", "Hugo", "Iris", "Jonah"};
+} // namespace
 
 std::string computerName(int seat) { return kComputerNames[(seat * 3 + 1) % 10]; }
-} // namespace
 
 std::string asciiText(const std::string& s) {
     static const std::pair<const char*, const char*> map[] = {
@@ -597,13 +597,17 @@ void App::drawBackChooser(float x, float w, float top) {
         if (i == chosen) cardRing(gfx, cx, top, kCardW, kCardH, 3, kGold);
         else if (hover) cardRing(gfx, cx, top, kCardW, kCardH, 2, Color{255, 255, 200, 230});
         // A name wider than the card goes on two lines ("Ornate" / "green").
+        // Each line no wider than the card and the gap; longer ones cut short.
         const Color nc = i == chosen ? kGold : kDimText;
+        const float room = kCardW + kGap - 6;
         const size_t space = b.name.rfind(' ');
-        if (gfx.textWidth(b.name, Font::Small) > kCardW + kGap - 6 && space != std::string::npos) {
-            gfx.textCentered(b.name.substr(0, space), cx + kCardW / 2, top + kCardH + 4, nc, Font::Small);
-            gfx.textCentered(b.name.substr(space + 1), cx + kCardW / 2, top + kCardH + 20, nc, Font::Small);
+        Font nf = Font::Small;
+        if (gfx.textWidth(b.name, Font::Small) > room && space != std::string::npos) {
+            Font f2 = Font::Small;
+            gfx.textCentered(gfx.fit(b.name.substr(0, space), room, nf), cx + kCardW / 2, top + kCardH + 4, nc, nf);
+            gfx.textCentered(gfx.fit(b.name.substr(space + 1), room, f2), cx + kCardW / 2, top + kCardH + 20, nc, f2);
         } else {
-            gfx.textCentered(b.name, cx + kCardW / 2, top + kCardH + 6, nc, Font::Small);
+            gfx.textCentered(gfx.fit(b.name, room, nf), cx + kCardW / 2, top + kCardH + 6, nc, nf);
         }
         if (hover && in.click) {
             // An unreadable file only says why; it can't be chosen.
@@ -639,7 +643,7 @@ void App::drawBackChooser(float x, float w, float top) {
     }
     if (!backsError_.empty()) {
         Font f = Font::Small;
-        gfx.text(gfx.fit(backsError_, w - 80, f), lx, ry + 30, Color{255, 170, 130}, f);
+        gfx.text(gfx.fit(backsError_, x + w - 180 - lx, f), lx, ry + 30, Color{255, 170, 130}, f); // up to Look again
     }
 }
 
@@ -972,9 +976,21 @@ void App::drawLauncher() {
         message_ = "The saved game could not be loaded: " + err;
     }
     if (gfx.button(in, 290, 672, 180, 36, "Settings")) openSettings();
-    gfx.text(std::string("Computer speed: ") + kSpeeds[settings.aiSpeed], 486, 682, kDimText, Font::Small);
+    const std::string speed = std::string("Computer speed: ") + kSpeeds[settings.aiSpeed];
+    gfx.text(speed, 486, 682, kDimText, Font::Small);
     if (gfx.button(in, kScreenW - 130, 676, 100, 30, "Quit", true, false, Font::Small)) quit_ = true;
-    if (!message_.empty()) gfx.text(message_, 290, 650, Color{255, 180, 160}, Font::Small);
+    if (!message_.empty()) {
+        // Between the speed and Quit, on two lines at most.
+        const float mx = 486 + gfx.textWidth(speed, Font::Small) + 24, mw = kScreenW - 130 - 12 - mx;
+        const float lh = gfx.lineHeight(Font::Small);
+        std::string base = message_, msg = message_;
+        while (base.size() > 4 && gfx.textWrapped(msg, 0, 0, mw, kText, Font::Small, false) > 2 * lh + 1) {
+            base.pop_back();
+            msg = base + "...";
+        }
+        const float mh = gfx.textWrapped(msg, 0, 0, mw, kText, Font::Small, false);
+        gfx.textWrapped(msg, mx, 690 - mh / 2, mw, Color{255, 180, 160}, Font::Small);
+    }
 }
 
 void App::frame(double dt) {

@@ -6,6 +6,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <functional>
 #include <map>
@@ -53,6 +54,7 @@ struct Problem {
 std::vector<Box> gBoxes; // this frame's boxes, in drawing order
 std::string gContext;
 std::map<std::string, Problem> gProblems;
+std::map<std::string, Problem> gCuts; // text shortened or left out to fit (allowed; listed to look over)
 bool gNew = false;
 std::string gNewKey;
 
@@ -113,13 +115,19 @@ void checkText(SDL_Renderer* r, const std::string& s, SDL_FRect t, float ax, flo
                            static_cast<float>(c.h)};
         SDL_FRect out;
         if (!SDL_GetRectIntersectionFloat(&t, &cf, &out)) return; // all clipped away
+        if (out.w != t.w || out.h != t.h) { // its box is the one under what shows
+            ax = out.x + std::min(1.0f, out.w / 2);
+            ay = out.y + out.h / 2;
+        }
         t = out;
     }
     gTexts.push_back({t, s, at, gLayer, gBoxes.size()});
     const Box* box = nullptr;
-    for (auto it = gBoxes.rbegin(); it != gBoxes.rend(); ++it)
-        if (contains(it->r, ax, ay)) {
-            box = &*it;
+    size_t boxAt = 0;
+    for (size_t i = gBoxes.size(); i-- > 0;)
+        if (contains(gBoxes[i].r, ax, ay)) {
+            box = &gBoxes[i];
+            boxAt = i;
             break;
         }
     const SDL_FRect screen{0, 0, kScreenW, kScreenH};
@@ -128,7 +136,20 @@ void checkText(SDL_Renderer* r, const std::string& s, SDL_FRect t, float ax, flo
         return;
     }
     if (box) {
-        if (float by = past(t, box->r); by > 0) note("past its box", at, s, t, box, by);
+        if (float by = past(t, box->r); by > 0) {
+            note("past its box", at, s, t, box, by);
+            return;
+        }
+        // Inside its box, it must not run into another box drawn in it
+        // since (a button, a card's shadow).
+        for (size_t i = boxAt + 1; i < gBoxes.size(); ++i) {
+            const Box& b = gBoxes[i];
+            SDL_FRect o;
+            if (b.layer == gLayer && SDL_GetRectIntersectionFloat(&t, &b.r, &o) && o.w > kTol && o.h > kTol) {
+                note("runs into a box", at, s, t, &b, std::min(o.w, o.h));
+                return;
+            }
+        }
         return;
     }
     // On the table itself: it must not run into a box drawn before it.
@@ -265,6 +286,27 @@ void endFrame() {
             note("hidden under a later box", d.at, d.s, d.t, &b, std::min(o.w, o.h));
             break;
         }
+    // Text over text (one drawn twice in the same place, on purpose, is fine).
+    for (size_t i = 0; i < gTexts.size(); ++i)
+        for (size_t j = i + 1; j < gTexts.size(); ++j) {
+            const Drawn& a = gTexts[i];
+            const Drawn& b = gTexts[j];
+            SDL_FRect o;
+            if (a.layer != b.layer || !SDL_GetRectIntersectionFloat(&a.t, &b.t, &o) || o.w <= kTol || o.h <= kTol)
+                continue;
+            if (a.s == b.s && std::abs(a.t.x - b.t.x) < 1 && std::abs(a.t.y - b.t.y) < 1) continue;
+            const Box other{a.t, a.at + " (\"" + a.s.substr(0, 60) + "\")", a.layer};
+            note("overlaps other text", b.at, b.s, b.t, &other, std::min(o.w, o.h));
+        }
+}
+
+void shortened(const std::string& kind, const std::string& text) {
+    Problem& p = gCuts[kind + "|" + text];
+    if (p.count++ == 0) {
+        p.kind = kind;
+        p.text = text;
+        p.context = gContext;
+    }
 }
 void setContext(const std::string& what) { gContext = what; }
 int problems() { return static_cast<int>(gProblems.size()); }
@@ -293,6 +335,10 @@ void writeReport(const std::string& path) {
         std::snprintf(b, sizeof b, "(%.0f,%.0f %.0fx%.0f)", r.x, r.y, r.w, r.h);
         return std::string(b);
     };
+    std::string cuts;
+    for (const auto& [k, p] : gCuts)
+        cuts += p.kind + ": \"" + p.text.substr(0, 160) + "\"  (" + std::to_string(p.count) + " times; first: " + p.context + ")\n";
+    out += std::to_string(gCuts.size()) + " text(s) shortened or left out to fit (allowed; listed at the end)\n\n";
     for (const Problem* p : list) {
         char b[64];
         std::snprintf(b, sizeof b, "%.0f px", p->worst);
@@ -303,6 +349,7 @@ void writeReport(const std::string& path) {
         for (size_t i = 1; i < p->contexts.size(); ++i) out += "  also: " + p->contexts[i] + "\n";
         out += "\n";
     }
+    if (!cuts.empty()) out += "Shortened or left out to fit:\n\n" + cuts;
     if (FILE* f = std::fopen(path.c_str(), "wb")) {
         std::fwrite(out.data(), 1, out.size(), f);
         std::fclose(f);
@@ -323,15 +370,19 @@ void App::auditStep() {
         auditBuilt_ = true;
         settings.aiSpeed = 3;
         settings.summaries = 0;
-        settings.playerName = kLong;
+        const std::string you = auditShort ? "Player" : kLong;
+        settings.playerName = you;
         settings.effects = 0; // a silent run
         audio.setVolumes(0, 0);
         std::vector<const GameInfo*> games;
         for (const GameInfo* g : allGames())
             if (g->create && (auditOnly.empty() || g->id == auditOnly)) games.push_back(g);
-        auto seatsFor = [](const GameInfo&, int n, int humans) {
+        const bool shortNames = auditShort;
+        auto seatsFor = [shortNames](const GameInfo&, int n, int humans) {
             std::vector<SeatSetup> v;
-            for (int i = 0; i < n; ++i) v.push_back({kLong, i >= humans, 1 + i % 3});
+            for (int i = 0; i < n; ++i)
+                v.push_back({shortNames ? (i == 0 ? std::string("Player") : computerName(i)) : kLong, i >= humans,
+                             1 + i % 3});
             return v;
         };
         // The launcher, each game's page: most seats, then fewest, the
@@ -346,6 +397,13 @@ void App::auditStep() {
                     showRules_ = false;
                     p.seats = seatsFor(*g, g->maxSeats, 1);
                     audit::setContext(g->id + ": launcher, " + std::to_string(g->maxSeats) + " seats");
+                    editingName_ = 0; // the first name being typed
+                    message_ = "The saved game could not be loaded: line 4 of the save has an unknown move "
+                               "'WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW' for this game.";
+                }
+                if (k == 1) {
+                    editingName_ = -1;
+                    message_.clear();
                 }
                 if (k == 2) optionsScroll_ = 1e6f; // the clamp stops it at the end
                 if (k == 4) {
@@ -376,16 +434,22 @@ void App::auditStep() {
             });
         }
         // Settings: each tab, with a long name and an unapplied change.
-        auditJobs_.push_back([this](int k) {
+        auditJobs_.push_back([this, you](int k) {
             if (k == 0) {
                 showSettings_ = true;
                 edit_ = settings;
-                edit_.playerName = kLong;
+                edit_.playerName = you;
                 edit_.aiSpeed = 0;
             }
             if (k % 2 == 0 && k / 2 < 4) {
                 settingsTab_ = k / 2;
                 audit::setContext("Settings, tab " + std::to_string(settingsTab_));
+            }
+            if (k == 5) editingName_ = 100; // Game tab: the name being typed
+            if (k == 6) editingName_ = -1;
+            if (k == 7) {
+                backsFirst_ = std::max(0, static_cast<int>(backs.entries().size()) - 7); // the last pictures
+                if (auditPictures) auditShotName_ = "settings-cards.bmp";
             }
             if (k == 8) {
                 settingsTab_ = 3;
@@ -420,18 +484,25 @@ void App::auditStep() {
                     table_ = std::make_unique<TableScreen>(*this, std::move(m));
                     table_->auditAuto = true;
                     table_->auditCap = cap;
+                    auditResultShot_ = -1;
                     return false;
                 }
                 if (!table_) return true;
                 audit::setContext(auditBase_ + ": " + table_->auditPhase());
                 if (auditPictures && k == 40) auditShotName_ = g->id + "-" + std::to_string(n) + ".bmp";
+                if (auditPictures && table_->auditPhase() == "result box" && auditResultShot_ != k - 1) {
+                    if (auditResultShot_ < 0) auditShotName_ = g->id + "-" + std::to_string(n) + "-result.bmp";
+                    auditResultShot_ = k;
+                }
                 return false;
             };
         };
+        // Every number of players with the standard rules, then the fewest
+        // with every rule at its last choice.
         for (const GameInfo* g : games) {
-            auditJobs_.push_back(table(g, g->maxSeats, 1, false, 11, 2500));
-            if (g->minSeats != g->maxSeats || !g->options.empty())
-                auditJobs_.push_back(table(g, g->minSeats, 1, true, 12, 2500));
+            for (int n = g->maxSeats; n >= g->minSeats; --n)
+                auditJobs_.push_back(table(g, n, 1, false, 11 + static_cast<std::uint64_t>(n), n == g->maxSeats ? 2500 : 900));
+            if (!g->options.empty()) auditJobs_.push_back(table(g, g->minSeats, 1, true, 12, 2500));
         }
         // Hot seat: two people (the "pass the screen" cover).
         for (const GameInfo* g : games)
@@ -441,9 +512,9 @@ void App::auditStep() {
             }
         // Each tutorial, every box pressed through.
         for (const GameInfo* g : games) {
-            auditJobs_.push_back([this, g](int k) {
+            auditJobs_.push_back([this, g, you](int k) {
                 if (k == 0) {
-                    settings.playerName = kLong;
+                    settings.playerName = you;
                     startTutorial(*g);
                     auditBase_ = g->id + " tutorial";
                     audit::setContext(auditBase_);

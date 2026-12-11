@@ -52,6 +52,8 @@ namespace audit {
 void beginFrame();
 void endFrame(); // checks what boxes drawn later covered
 void setLayer(int layer); // 0 the table, 1 the tutorial box, 2 pop-ups, 3 Settings
+// Text shortened or left out to fit: allowed, but listed in the report.
+void shortened(const std::string& kind, const std::string& text);
 void setContext(const std::string& what); // e.g. "hearts, 4 seats: end-of-hand box"
 // True once after a frame in which a new problem was found (save a picture).
 bool takeNewProblem(std::string* pictureName);
@@ -59,8 +61,10 @@ void writeReport(const std::string& path);
 int problems();
 } // namespace audit
 #define CT_AUDIT_LAYER(n) ::ct::audit::setLayer(n)
+#define CT_AUDIT_SHORTENED(kind, text) ::ct::audit::shortened(kind, text)
 #else
 #define CT_AUDIT_LAYER(n) ((void)0)
+#define CT_AUDIT_SHORTENED(kind, text) ((void)0)
 #endif
 
 } // namespace ct

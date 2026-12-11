@@ -10,6 +10,7 @@ using tabletop::Font;
 std::string Gfx::fit(const std::string& s, float maxW, Font& f, bool keepEnd) const {
     while (f != Font::Small && textWidth(s, f) > maxW) f = static_cast<Font>(static_cast<int>(f) - 1);
     if (textWidth(s, f) <= maxW) return s;
+    CT_AUDIT_SHORTENED("cut with ...", s);
     std::string t = s;
     if (keepEnd) {
         while (!t.empty() && textWidth("..." + t, f) > maxW) t.erase(0, 1);
