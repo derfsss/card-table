@@ -2,7 +2,6 @@
 // highest takes them all, and a tie for highest is a war. No decisions:
 // each person presses Turn.
 #include <algorithm>
-#include <sstream>
 
 #include "cards/table.hpp"
 #include "families/familygames/familygames.hpp"
@@ -95,10 +94,17 @@ public:
 
     std::string resultText() const override {
         const auto w = winners();
-        if (!drawn_.empty()) return "A draw between " + family::listNames(*this, w) + "!";
-        if (w.size() > 1) return family::listNames(*this, w) + " tie with " + cardCount(held(w[0])) + "!";
-        if (stopped_) return seatName(w[0]) + " wins with " + cardCount(held(w[0])) + "!";
+        if (!drawn_.empty()) return "A draw between " + family::listNames(*this, w) + ": nobody can finish the war.";
+        const std::string after = " after " + countOf(battles_, "battle");
+        if (w.size() > 1) return family::listNames(*this, w) + " tie with " + cardCount(held(w[0])) + after + "!";
+        if (stopped_) return seatName(w[0]) + " wins with " + cardCount(held(w[0])) + after + "!";
         return seatName(w[0]) + " wins all the cards!";
+    }
+
+    // Cards held; a player who ran out says when ("went out 2nd").
+    std::string resultScore(int s) const override {
+        if (!isOut(s)) return cardCount(held(s));
+        return family::wentOut(static_cast<int>(std::find(out_.begin(), out_.end(), s) - out_.begin()) + 1);
     }
 
     // ---- Tutorial -----------------------------------------------------------
@@ -110,8 +116,8 @@ public:
         t.push_back({"Welcome to War. There are no choices to make: everyone turns their top card at the same time, "
                      "and the highest card takes them all. Whoever ends up with every card wins.",
                      kPointNothing});
-        t.push_back({"This is your pile, face down. Card Table shows you its top card, the next one you will turn. "
-                     "Press Turn (or click the pile) to turn it.",
+        t.push_back({"This is your pile, face down: nobody may look at their own cards before they turn them. "
+                     "Press Turn (or click the pile) to turn the top card.",
                      kZonePile + v});
         t.push_back({"This is " + seatName(o) + "'s pile.", kZonePile + o});
         t.push_back({"The cards you turn go here. Aces are high, then King, Queen, Jack, 10 down to 2; suits don't "
@@ -130,9 +136,7 @@ public:
     std::string tutorialHelp(int seat) const override {
         if (phase_ == kOver) return resultText();
         if (!mustTurn(seat)) return "Waiting for the others to turn their cards.";
-        std::string t = "Press Turn to turn the top card of your pile";
-        if (!pile(seat).empty() && !war_) t += " (the " + cardName(pile(seat).front()) + ")";
-        t += ". ";
+        std::string t = "Press Turn to turn the top card of your pile. ";
         if (war_)
             t += std::string("This is a war: you put ") + (threeDown() ? "three cards" : "one card") +
                  " face down and the next face up, and the highest of the new face-up cards wins everything on the table.";
@@ -172,7 +176,7 @@ public:
             z.x = sp.cx;
             z.y = sp.cy;
             z.w = sp.side == 0 || sp.side == 2 ? 330 : 230;
-            z.scale = sp.side == 0 ? 1.0f : 0.8f;
+            z.scale = sp.side == 0 || sp.side == 2 ? 1.0f : 0.8f; // across the table as big as your own
             z.showEmpty = s == viewer || (!seated && s == 0);
             const auto& mine = shown[static_cast<size_t>(s)];
             for (size_t i = 0; i < mine.size(); ++i) {
@@ -458,18 +462,13 @@ private:
         finish(true);
     }
 
+    // No end-of-hand box: the result box gives the cards each player holds
+    // and why the game ended.
     void finish(bool stopped) {
         phase_ = kOver;
         stopped_ = stopped;
-        std::ostringstream sum;
-        sum << "Game over";
-        if (!drawn_.empty()) sum << ": nobody can settle the war, so it is a draw.";
-        else if (stopped) sum << " after " << battles_ << (battles_ == 1 ? " battle" : " battles") << ": the most cards wins.";
-        sum << "\n\n";
-        for (int s : standings()) sum << seatName(s) << ":  " << (isOut(s) ? "out" : cardCount(held(s))) << "\n";
-        sum << "\n" << resultText();
+        if (stopped && drawn_.empty()) say("The game stops after " + countOf(battles_, "battle") + ": the most cards wins.");
         say(resultText());
-        pause(sum.str());
     }
 };
 

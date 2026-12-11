@@ -23,10 +23,10 @@ struct Item {
     std::string text;
 };
 
-std::string shortList(const std::vector<Card>& cs) {
-    std::string s;
-    for (Card c : cs) s += (s.empty() ? "" : " ") + shortName(c);
-    return s;
+// A rank alone, for the cards of a fifteen ("A+6+8"): the suit doesn't matter.
+std::string rankShort(Card c) {
+    const int r = rankOf(c);
+    return r == kAce ? "A" : r == kJack ? "J" : r == kQueen ? "Q" : r == kKing ? "K" : std::to_string(r);
 }
 
 std::string cardList(const std::vector<Card>& cs) {
@@ -97,7 +97,7 @@ int showPoints(const std::vector<Card>& hand, Card starter, bool isCrib, std::ve
         if (out) {
             std::string c;
             for (int i = 0; i < m; ++i)
-                if (mask >> i & 1) c += (c.empty() ? "" : "+") + shortName(cs[static_cast<size_t>(i)]);
+                if (mask >> i & 1) c += (c.empty() ? "" : "+") + rankShort(cs[static_cast<size_t>(i)]);
             combos += (combos.empty() ? "" : ", ") + c;
         }
     }
@@ -359,6 +359,9 @@ public:
     std::unique_ptr<Match> clone() const override { return std::make_unique<Cribbage>(*this); }
 
     int score(int s) const { return scores_[static_cast<size_t>(s)]; }
+    // The score as shown: the board ends at the target, so a player who
+    // pegs out with points to spare is shown at the target, as on the board.
+    int shownScore(int s) const { return std::min(score(s), target()); }
 
     // ---- Rules --------------------------------------------------------------
 
@@ -428,8 +431,8 @@ public:
 
     std::string resultText() const override {
         const auto st = standings();
-        std::string t = seatName(st[0]) + " wins, " + std::to_string(score(st[0]));
-        for (size_t i = 1; i < st.size(); ++i) t += (i + 1 == st.size() && i > 1 ? " and " : i > 1 ? ", " : " to ") + std::to_string(score(st[i]));
+        std::string t = seatName(st[0]) + " wins, " + std::to_string(shownScore(st[0]));
+        for (size_t i = 1; i < st.size(); ++i) t += (i + 1 == st.size() && i > 1 ? " and " : i > 1 ? ", " : " to ") + std::to_string(shownScore(st[i]));
         t += "!";
         if (target() == 121 && seats() == 2) {
             const int lo = score(st[1]);
@@ -438,6 +441,8 @@ public:
         }
         return t;
     }
+
+    std::string resultScore(int s) const override { return countOf(shownScore(s), "point"); }
 
     // ---- Tutorial -----------------------------------------------------------
 
@@ -569,10 +574,10 @@ public:
         std::vector<std::string> line2(static_cast<size_t>(n));
         for (int s = 0; s < n; ++s) {
             counts[static_cast<size_t>(s)] = peg_.nleft[static_cast<size_t>(s)];
-            std::string l = "Score " + std::to_string(score(s));
-            if (s == dealer_) l += "  (dealer)";
-            if (phase_ == kDiscardPhase && discarded_[static_cast<size_t>(s)]) l += "  - ready";
-            if (phase_ == kPlayPhase && peg_.gone[static_cast<size_t>(s)]) l += "  - go";
+            std::string l = "Score " + std::to_string(shownScore(s));
+            if (s == dealer_) l += " (dealer)";
+            if (phase_ == kDiscardPhase && discarded_[static_cast<size_t>(s)]) l += ", ready";
+            if (phase_ == kPlayPhase && peg_.gone[static_cast<size_t>(s)]) l += ", said Go";
             line2[static_cast<size_t>(s)] = l;
         }
         addTable(sc, viewer, n, counts, line2, w);
@@ -586,7 +591,7 @@ public:
             t.max = target();
             t.marks = 5;
             t.label = seatName(s);
-            t.value = std::min(score(s), target());
+            t.value = shownScore(s);
             t.behind = score(s) > 0 ? prev_[static_cast<size_t>(s)] : -1;
             t.active = std::find(w.begin(), w.end(), s) != w.end();
             sc.tracks.push_back(t);
@@ -630,7 +635,9 @@ public:
         pz.lay = Lay::Fan;
         pz.x = 610;
         pz.y = 262;
-        pz.w = 420;
+        // As wide as its cards (up to 420), so the label sits over them, or
+        // over the empty slot.
+        pz.w = std::min(420.0f, kCardW + kCardW * 0.62f * static_cast<float>(std::max(peg_.nseq - 1, 0)));
         pz.showEmpty = true;
         pz.label = phase_ == kPlayPhase ? "Count " + std::to_string(peg_.count) : "The play";
         for (int i = 0; i < peg_.nseq; ++i) {
@@ -653,7 +660,7 @@ public:
             case 2: z.x = sp.x + 110, z.y = 90; break;
             default: z.x = 1060, z.y = 360; break;
             }
-            if (s == viewer) z.label = "Played";
+            if (s == viewer && !played_[static_cast<size_t>(s)].empty()) z.label = "Played";
             for (Card c : played_[static_cast<size_t>(s)]) {
                 SceneCard sc1{c, true};
                 bool inCount = false;
@@ -728,7 +735,7 @@ public:
         if (phase_ == kPlayPhase) sc.sidebar.push_back("Count: " + std::to_string(peg_.count));
         if (muggins()) sc.sidebar.push_back("Muggins is on");
         sc.sidebar.push_back("");
-        for (int s : standings()) sc.sidebar.push_back(seatName(s) + ": " + std::to_string(score(s)));
+        for (int s : standings()) sc.sidebar.push_back(seatName(s) + ": " + std::to_string(shownScore(s)));
         return sc;
     }
 
@@ -881,7 +888,8 @@ private:
     int dealer_ = 0, handNo_ = 0, showStep_ = 0;
     Card starter_ = kNoCard, testStarter_ = kNoCard;
     bool cribOpen_ = false;
-    std::string showText_;
+    std::string showText_;             // the end-of-hand box: how each hand scored
+    std::vector<PauseRow> showRows_;   // the end-of-hand box: the hands counted, as cards
 
     int target() const { return setup_.opt(kOptTarget) == 1 ? 61 : 121; }
     bool muggins() const { return setup_.opt(kOptMuggins) == 1; }
@@ -945,6 +953,7 @@ private:
         starter_ = kNoCard;
         cribOpen_ = false;
         showText_.clear();
+        showRows_.clear();
         showStep_ = 0;
         peg_ = Peg{};
         peg_.n = n;
@@ -977,7 +986,7 @@ private:
         if (phase_ == kOver || pts <= 0) return;
         prev_[static_cast<size_t>(s)] = scores_[static_cast<size_t>(s)];
         scores_[static_cast<size_t>(s)] += pts;
-        say(seatName(s) + " pegs " + std::to_string(pts) + " for " + why + " (" + std::to_string(score(s)) + ").");
+        say(seatName(s) + " pegs " + std::to_string(pts) + " for " + why + " (" + std::to_string(shownScore(s)) + ").");
         if (score(s) >= target()) {
             phase_ = kOver;
             say(resultText());
@@ -987,7 +996,8 @@ private:
     void beginShow() {
         cribOpen_ = true;
         showStep_ = 0;
-        showText_ = "Starter: " + cardName(starter_) + "\n";
+        showText_.clear();
+        showRows_.clear();
         if (muggins()) {
             phase_ = kShowPhase;
             return;
@@ -1010,10 +1020,14 @@ private:
         std::vector<Item> items;
         const int total = showPoints(cards, starter_, crib, &items);
         const std::string what = crib ? seatName(s) + "'s crib" : seatName(s) + "'s hand";
-        std::string line = what + " (" + shortList(cards) + " + " + shortName(starter_) + "): " + itemsText(items) +
-                           " = " + std::to_string(total);
-        say(line + ".");
-        showText_ += line + "\n";
+        const std::string counted = itemsText(items) + " = " + std::to_string(total);
+        say(what + ", " + cardList(cards) + " with the starter: " + counted + ".");
+        showText_ += what + ": " + counted + "\n";
+        PauseRow row;
+        row.name = what;
+        row.rest = sortedHand(cards, 1);
+        row.text = countOf(total, "point");
+        showRows_.push_back(row);
         if (claim < 0 || claim == total) {
             peg(s, total, crib ? "the crib" : "the hand");
             return;
@@ -1041,19 +1055,36 @@ private:
 
     std::string scoreLines() const {
         std::string t;
-        for (int s = 0; s < seats(); ++s) t += seatName(s) + ":  " + std::to_string(score(s)) + "\n";
+        for (int s = 0; s < seats(); ++s) t += seatName(s) + ":  " + std::to_string(shownScore(s)) + "\n";
+        return t;
+    }
+    // The same on one line, for under the card rows: "Scores: A 8, B 13".
+    std::string scoreLine() const {
+        std::string t = "Scores:";
+        for (int s = 0; s < seats(); ++s) t += std::string(s ? "," : "") + " " + seatName(s) + " " + std::to_string(shownScore(s));
         return t;
     }
 
+    // The end-of-hand box: the hands counted as rows of cards, then how each
+    // scored and the scores. The big box, so the cards can be shown larger.
+    bool cardSummaries() const override { return true; }
+    std::string showHead(const std::string& first) const {
+        return first + ". The starter: the " + cardName(starter_);
+    }
+
     void endHand() {
-        pause("End of hand " + std::to_string(handNo_) + "\n\n" + showText_ + "\n" + scoreLines());
+        pause(showHead("End of hand " + std::to_string(handNo_)), showRows_, showText_ + scoreLine());
         dealer_ = (dealer_ + 1) % seats();
         startHand(nullptr);
     }
 
     void gameOver() {
-        pause("Hand " + std::to_string(handNo_) + "\n\n" + showText_ + (showText_.empty() ? "" : "\n") + resultText() +
-              "\n\n" + scoreLines());
+        // During the play no hand has been shown yet: text only.
+        if (showRows_.empty()) {
+            pause("Hand " + std::to_string(handNo_) + "\n\n" + resultText() + "\n\n" + scoreLines());
+            return;
+        }
+        pause(showHead("Hand " + std::to_string(handNo_)), showRows_, showText_ + scoreLine() + "\n" + resultText());
     }
 
     // ---- Computer players ---------------------------------------------------

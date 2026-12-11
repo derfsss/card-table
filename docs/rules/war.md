@@ -51,8 +51,7 @@ cards wins when the game stops (equal piles tie).
   gathered up by hand. (A fixed order can make a game go round in circles
   for ever.)
 - **Looking at your pile:** nobody may look at their own pile. Card Table
-  shows you the top card of yours, the next one you will turn. With no
-  decisions to make, it changes nothing.
+  keeps yours face down too, so you see each card only as you turn it.
 
 ## Playing in Card Table
 

@@ -16,6 +16,8 @@ std::string listCards(const std::vector<Card>& cs);
 std::string listNames(const Match& m, const std::vector<int>& seats);
 // "1 card", "2 cards".
 std::string cardCount(int n);
+// The result box's score for a player who went out: "went out 1st", "went out 2nd".
+std::string wentOut(int order);
 
 // A position set up by hand, for tests. Each game uses the fields it needs.
 struct Position {
@@ -38,9 +40,11 @@ std::unique_ptr<Match> casinoAt(const Setup& s, const Position& p);
 
 // ---- The pile games (War, Beggar My Neighbour) -----------------------------
 // Each seat keeps a face-down pile and turns the top card. Nobody may look at
-// their own pile, but Card Table shows each player the top card of their
-// own pile (it changes nothing: there are no decisions to make), which is
-// also what lets the hidden copies differ from seat to seat.
+// their own pile, so every pile is drawn face down, the viewer's too. The
+// owner's top card still rides in its own scene, face down: the computer
+// players' hidden copies keep each seat's own top card in place (with no
+// decisions to make, it changes nothing), and that is what lets the hidden
+// copies differ from seat to seat.
 
 // Where a seat's pile goes for this viewer, with its name plate above or
 // beside it, and where its played cards go towards the centre.
@@ -52,7 +56,8 @@ struct PileSpot {
 };
 PileSpot pileSpot(int seat, int viewer, int seats);
 
-// A seat's pile as a zone: face down, with the top card face up for its owner.
+// A seat's pile as a zone: face down for everyone (the owner's scene holds
+// the top card's value, still face down).
 Zone pileZone(int id, const std::vector<Card>& pile, bool ownerViews, const PileSpot& sp, const std::string& label);
 
 } // namespace ct::family

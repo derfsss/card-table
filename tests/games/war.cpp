@@ -101,7 +101,7 @@ void warTests() {
     turnAll(*dm);
     turnAll(*dm);
     CHECK(dm->over() && dm->winners() == (std::vector<int>{0, 1}));
-    CHECK(dm->resultText() == "A draw between A and B!");
+    CHECK(dm->resultText() == "A draw between A and B: nobody can finish the war.");
 
     // Three players: everyone takes part in a war, not only the tied two.
     Setup s3 = testSetup(g, 3, 1);
@@ -124,6 +124,11 @@ void warTests() {
     CHECK(bm->over());
     const auto st = bm->standings();
     CHECK(pileCount(*bm, st[0]) >= pileCount(*bm, st[1]));
+    // The result box gives each player's cards, and the text says why it stopped.
+    CHECK(bm->resultLines()[0].score == std::to_string(pileCount(*bm, st[0])) + " cards");
+    CHECK(bm->resultText().find("after 100 battles") != std::string::npos);
+    // Running out: the result box says who went out when.
+    CHECK(sm->resultLines().size() == 2 && sm->resultLines()[1].score == "went out 1st");
 
     // The options with three and four players (the soak's option sweep uses two).
     {
@@ -134,7 +139,8 @@ void warTests() {
         CHECK(st.games == 6 && st.unfinished == 0);
     }
 
-    // Clicking: the Turn button or your own pile; only the owner sees its top card.
+    // Clicking: the Turn button or your own pile. Every pile is drawn face
+    // down, its owner's too (only the owner's scene holds the top card's value).
     auto cm = family::warAt(s, p);
     std::vector<Pick> sel;
     CHECK(!cm->pick(0, sel, {Pick::ZonePick, kZonePile + 1, -1, -1}).act);
@@ -144,7 +150,7 @@ void warTests() {
     for (const Zone& z : cm->scene(1, {}).zones)
         if (z.id == kZonePile) CHECK(z.cards.back().card == kNoCard);
     for (const Zone& z : cm->scene(0, {}).zones)
-        if (z.id == kZonePile) CHECK(z.cards.back().card == C(kKing, kClubs));
+        if (z.id == kZonePile) CHECK(z.cards.back().card == C(kKing, kClubs) && !z.cards.back().up);
 }
 
 } // namespace

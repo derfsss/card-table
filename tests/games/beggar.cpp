@@ -48,6 +48,9 @@ void beggarTests() {
                {C(6, kClubs), C(kJack, kDiamonds), C(3, kClubs), C(7, kSpades), C(kKing, kHearts), C(9, kHearts)}};
     p.turn = 0;
     auto m = family::beggarAt(s, p);
+    // The tutorial tip doesn't name the face-down card; it says who would pay.
+    CHECK(m->tutorialHelp(0).find("Queen of Hearts") == std::string::npos);
+    CHECK(m->tutorialHelp(0).find("If you turn an Ace or court card, B must pay you") != std::string::npos);
     CHECK(m->apply({kTurn, 0, {}}));             // A: Queen, B owes 2
     CHECK(m->waitingOn() == std::vector<int>{1});
     CHECK(m->apply({kTurn, 1, {}}));             // B: 6 (1 more)
@@ -114,6 +117,10 @@ void beggarTests() {
     while (!lm->over() && ++guard < 2000) CHECK(lm->apply({kTurn, lm->waitingOn()[0], {}}));
     CHECK(lm->over());
     CHECK(pileCount(*lm, lm->standings()[0]) >= pileCount(*lm, lm->standings()[1]));
+    // The result box gives each player's cards, and the text says why it stopped.
+    CHECK(lm->resultLines()[0].score == std::to_string(pileCount(*lm, lm->standings()[0])) + " cards");
+    if (pileCount(*lm, lm->standings()[1]) > 0) // stopped by the limit, not won outright
+        CHECK(lm->resultText().find(" cards turned") != std::string::npos);
 
     // The card limit with three and four players (the soak's option sweep uses two).
     {
@@ -131,11 +138,12 @@ void beggarTests() {
     CHECK(cm->pick(0, sel, {Pick::ZonePick, kZonePile, -1, -1}).act);
     const PickResult r = cm->pick(0, sel, {Pick::ButtonPick, -1, -1, kBtnTurn});
     CHECK(r.act && r.action == (Action{kTurn, 0, {}}));
-    // Only the owner sees the top card of a pile.
+    // Every pile is drawn face down, its owner's too (only the owner's scene
+    // holds the top card's value).
     for (const Zone& z : cm->scene(1, {}).zones)
         if (z.id == kZonePile) CHECK(z.cards.back().card == kNoCard);
     for (const Zone& z : cm->scene(0, {}).zones)
-        if (z.id == kZonePile) CHECK(z.cards.back().card == C(kQueen, kHearts));
+        if (z.id == kZonePile) CHECK(z.cards.back().card == C(kQueen, kHearts) && !z.cards.back().up);
 }
 
 } // namespace

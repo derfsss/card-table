@@ -162,10 +162,22 @@ public:
     std::string resultText() const override {
         const auto w = winners();
         const int top = score_[side(w[0])];
-        const std::string pts = std::to_string(top) + (top == 1 ? " point" : " points");
-        if (partners() && w.size() == 2) return family::listNames(*this, w) + " win with " + pts + "!";
+        const std::string pts = countOf(top, "point");
+        // Why it ended: the winner reached the target (a tie at the top plays on).
+        const std::string reach = target() > 0 ? " reach" + std::string(w.size() == 1 ? "es " : " ") + std::to_string(target()) + " and" : "";
+        if (partners() && w.size() == 2) return family::listNames(*this, w) + reach + " win with " + pts + "!";
         if (w.size() > 1) return family::listNames(*this, w) + " tie with " + pts + "!";
-        return seatName(w[0]) + " wins with " + pts + "!";
+        return seatName(w[0]) + reach + " wins with " + pts + "!";
+    }
+
+    // The result box: each player's points, or each partnership's.
+    std::string resultScore(int s) const override { return countOf(score_[side(s)], "point"); }
+    std::vector<ResultLine> resultLines() const override {
+        if (!partners()) return Match::resultLines();
+        std::vector<std::pair<std::vector<int>, std::string>> rows;
+        for (int s : standings())
+            if (s < 2) rows.push_back({{s, s + 2}, resultScore(s)});
+        return resultSides(rows);
     }
 
     // ---- Tutorial -----------------------------------------------------------
@@ -285,8 +297,8 @@ public:
         std::vector<std::string> line2(static_cast<size_t>(n));
         for (int s = 0; s < n; ++s) {
             counts[static_cast<size_t>(s)] = static_cast<int>(hand(s).size());
-            line2[static_cast<size_t>(s)] = std::to_string(score_[side(s)]) + " pts  took " +
-                                            std::to_string(taken_[side(s)].size());
+            line2[static_cast<size_t>(s)] = countOf(score_[side(s)], "point") + ", took " +
+                                            std::to_string(taken_[side(s)].size()) + (s == dealer_ ? "  (dealer)" : "");
         }
         addTable(sc, viewer, n, counts, line2, waitingOn());
 
@@ -309,7 +321,14 @@ public:
         const auto chosenItems = myTurn ? selectedItems(sel) : std::vector<int>{};
         layoutTable(sc, sel, myTurn);
 
-        if (seated) sc.zones.push_back(handZone(shown, nullptr, myTurn ? sel : std::vector<Pick>{}));
+        if (seated) {
+            // At most four cards: side by side, not overlapping, centred.
+            Zone h = handZone(shown, nullptr, myTurn ? sel : std::vector<Pick>{});
+            h.lay = Lay::Row;
+            const float k = static_cast<float>(shown.size());
+            h.x = (kScreenW - (k * kCardW + (k - 1) * 6)) / 2;
+            sc.zones.push_back(h);
+        }
 
         if (phase_ == kOver) {
             sc.prompt = resultText();
@@ -334,9 +353,10 @@ public:
         for (int sd = 0; sd < sides(); ++sd) {
             int spades = 0;
             for (Card c : taken_[static_cast<size_t>(sd)]) spades += suitOf(c) == kSpades;
-            std::string l = sideName(sd) + ": " + std::to_string(score_[static_cast<size_t>(sd)]) + " pts, " +
-                            std::to_string(taken_[static_cast<size_t>(sd)].size()) + " cards, " + std::to_string(spades) + " sp";
-            if (sweepsScored() && sweeps_[static_cast<size_t>(sd)]) l += ", " + std::to_string(sweeps_[static_cast<size_t>(sd)]) + " sw";
+            std::string l = sideName(sd) + ": " + countOf(score_[static_cast<size_t>(sd)], "point") + ", " +
+                            countOf(static_cast<long long>(taken_[static_cast<size_t>(sd)].size()), "card") + ", " +
+                            countOf(spades, "spade");
+            if (sweepsScored() && sweeps_[static_cast<size_t>(sd)]) l += ", " + countOf(sweeps_[static_cast<size_t>(sd)], "sweep");
             sc.sidebar.push_back(l);
         }
         if (lastCapturer_ >= 0) sc.sidebar.push_back("Last capture: " + seatName(lastCapturer_));
@@ -718,19 +738,41 @@ private:
                 break;
             }
         }
-        float x = left;
-        int row = 0;
+        // First which row each item goes in, then each row centred across the
+        // table, and the rows together centred between the top seat and the
+        // buttons.
         const int zones = std::min<int>(static_cast<int>(table_.size()), kMaxItemZones);
+        std::vector<int> rowOf(static_cast<size_t>(zones));
+        std::vector<float> rowW(static_cast<size_t>(use.rows), 0);
+        {
+            float x = left;
+            int row = 0;
+            for (int i = 0; i < zones; ++i) {
+                const Item& it = table_[static_cast<size_t>(i)];
+                const float w = static_cast<float>(it.cards.size()) * (kCardW * use.scale + 6 * use.scale) + 14;
+                if (x + w > right && x > left && row + 1 < use.rows) ++row, x = left;
+                rowOf[static_cast<size_t>(i)] = row;
+                x += w;
+                rowW[static_cast<size_t>(row)] = x - left - 14; // no gap after the last item
+            }
+        }
+        int used = 0;
+        for (int r : rowOf) used = std::max(used, r + 1);
+        const float blockH = static_cast<float>(std::max(used, 1) - 1) * use.step + kCardH * use.scale;
+        const float areaTop = use.top, areaBottom = 480; // above the buttons and the person's plate
+        const float top = std::max(areaTop, areaTop + (areaBottom - areaTop - blockH) / 2);
+        std::vector<float> rowX(static_cast<size_t>(use.rows));
+        for (size_t r = 0; r < rowX.size(); ++r) rowX[r] = std::max(left, kScreenW / 2 - rowW[r] / 2);
         for (int i = 0; i < zones; ++i) {
             const Item& it = table_[static_cast<size_t>(i)];
             const float w = static_cast<float>(it.cards.size()) * (kCardW * use.scale + 6 * use.scale) + 14;
-            if (x + w > right && x > left && row + 1 < use.rows) ++row, x = left;
+            const int row = rowOf[static_cast<size_t>(i)];
             Zone z;
             z.id = kZoneItem + i;
             z.lay = Lay::Row;
             z.scale = use.scale;
-            z.x = x;
-            z.y = use.top + use.step * static_cast<float>(row);
+            z.x = rowX[static_cast<size_t>(row)];
+            z.y = top + use.step * static_cast<float>(row);
             const bool picked = myTurn && isSelected(sel, z.id, 0);
             for (Card c : it.cards) {
                 SceneCard s{c, true};
@@ -740,7 +782,7 @@ private:
             }
             if (it.build()) z.label = "Build " + std::to_string(it.value) + ", " + seatName(it.owner);
             sc.zones.push_back(z);
-            x += w;
+            rowX[static_cast<size_t>(row)] += w;
         }
     }
 
@@ -899,8 +941,9 @@ private:
             score_[static_cast<size_t>(sd)] += p;
             std::string w;
             for (size_t i = 0; i < why.size(); ++i) w += (i ? ", " : "") + why[i];
-            sum << sideName(sd) << ": " << cards[static_cast<size_t>(sd)] << " cards, " << spades[static_cast<size_t>(sd)]
-                << " spades: " << p << (p == 1 ? " point" : " points") << (w.empty() ? "" : " (" + w + ")") << "\n";
+            sum << sideName(sd) << ": " << countOf(cards[static_cast<size_t>(sd)], "card") << ", "
+                << countOf(spades[static_cast<size_t>(sd)], "spade") << ": " << countOf(p, "point")
+                << (w.empty() ? "" : " (" + w + ")") << "\n";
             say(sideName(sd) + " scores " + std::to_string(p) + (w.empty() ? "." : ": " + w + "."));
         }
         sum << "\nScores:";

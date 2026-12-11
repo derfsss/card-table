@@ -60,17 +60,19 @@ the order they went out, and the loser last.
   rank this makes no difference to the play.
 - **Arranging your hand:** in real play you may arrange the cards you
   offer. In Card Table a card you draw goes into your hand at a random
-  place, and nobody but you sees the order.
+  place, and nobody sees the order, you included (your hand is shown
+  sorted).
 - **Putting down pairs** is done for you, as soon as you hold one.
 
 ## Playing in Card Table
 
-- Your hand is shown in the order you hold it, which is the order the next
-  player sees face down. The card you just drew is highlighted.
+- Your hand is shown sorted by rank, so pairs are easy to see; the order
+  the next player draws from face down is a different one, which nobody
+  sees. The card you just drew is highlighted.
 - **Drawing:** click any card in the hand of the player you draw from (their
   name plate says "draw one"; the other hands are greyed).
 - The last pair put down is shown in the middle; the sidebar counts the
-  pairs and lists who is safe.
+  pairs, and the name plates say who is safe.
 - Only you see, in the log, which card you drew and which card was taken
   from you.
 
