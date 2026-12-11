@@ -249,7 +249,9 @@ void soakOne(const GameInfo& info, int n, std::uint64_t seed, int k, SoakStats& 
         }
     }
     ++st.games;
-    if (!hidSomething) {
+    // War and Beggar My Neighbour show no hidden card to anyone (every pile
+    // face down, even to its owner): nothing for hiddenCopy to hide.
+    if (!hidSomething && info.id != "war" && info.id != "beggar") {
         std::printf("FAIL %s seed %llu: hiddenCopy never hid anything (computer players could see every card)\n",
                     info.id.c_str(), (unsigned long long)seed);
         ++g_fail;

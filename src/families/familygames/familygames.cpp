@@ -83,7 +83,8 @@ Zone pileZone(int id, const std::vector<Card>& pile, bool ownerViews, const Pile
     // card only when you turn it.
     if (!pile.empty()) {
         if (pile.size() > 1) z.cards.push_back(SceneCard{kNoCard, false});
-        z.cards.push_back(SceneCard{ownerViews ? pile.front() : kNoCard, false});
+        (void)ownerViews; // nobody sees an unturned card, its owner included
+        z.cards.push_back(SceneCard{kNoCard, false});
     }
     z.count = static_cast<int>(pile.size());
     return z;

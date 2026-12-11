@@ -143,7 +143,7 @@ void beggarTests() {
     for (const Zone& z : cm->scene(1, {}).zones)
         if (z.id == kZonePile) CHECK(z.cards.back().card == kNoCard);
     for (const Zone& z : cm->scene(0, {}).zones)
-        if (z.id == kZonePile) CHECK(z.cards.back().card == C(kQueen, kHearts) && !z.cards.back().up);
+        if (z.id == kZonePile) CHECK(z.cards.back().card == kNoCard && !z.cards.back().up);
 }
 
 } // namespace
