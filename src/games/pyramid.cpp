@@ -70,10 +70,10 @@ public:
         const int n = cardsLeft(slots_);
         if (n == 0) {
             const int rest = static_cast<int>(stock_.size() + waste_.size()) + (draw_ != kNoCard);
-            return "Game over: the pyramid is cleared, but " + std::to_string(rest) + (rest == 1 ? " card is" : " cards are") +
+            return "You lost: the pyramid is cleared, but " + std::to_string(rest) + (rest == 1 ? " card is" : " cards are") +
                    " left in the stock and waste.";
         }
-        return "Game over: " + std::to_string(n) + (n == 1 ? " card" : " cards") + " left in the pyramid.";
+        return "You lost: " + countOf(n, "card") + " left in the pyramid.";
     }
 
     Scene scene(int viewer, const std::vector<Pick>& sel) const override {
@@ -105,7 +105,7 @@ public:
             d.lay = Lay::Pile;
             d.x = x;
             d.y = kBottomY;
-            d.label = "Turned";
+            d.label = "Turned card";
             d.showEmpty = true;
             if (draw_ != kNoCard) {
                 SceneCard c;

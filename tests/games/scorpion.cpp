@@ -98,7 +98,7 @@ void scorpionTests() {
     CHECK(q->tutorialHelp(0).find("9 of Diamonds (and the card on it) can go on the 10 of Diamonds") !=
           std::string::npos);
     CHECK(q->apply({kGiveUp, 0, {}}));
-    CHECK(q->over() && q->resultText() == "Game over: 0 of 4 suits finished.");
+    CHECK(q->over() && q->resultText() == "You lost: 0 of 4 suits finished.");
 
     // Every level finishes its games.
     for (int level = 1; level <= 3; ++level) {

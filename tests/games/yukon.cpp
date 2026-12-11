@@ -82,7 +82,7 @@ void yukonTests() {
     // Giving up.
     auto q = createMatch(testSetup(g, 1, 5));
     CHECK(q->apply({kGiveUp, 0, {}}));
-    CHECK(q->over() && q->resultText() == "Game over: 0 of 52 cards on the foundations.");
+    CHECK(q->over() && q->resultText() == "You lost: 0 of 52 cards on the foundations.");
 
     // Clicking a card in the middle of a column picks it up with the cards on it.
     auto c = createMatch(testSetup(g, 1, 6));

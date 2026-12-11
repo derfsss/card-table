@@ -30,9 +30,7 @@ bool Solitaire::isLegal(const Action& a) const {
 }
 
 std::string Solitaire::resultText() const {
-    std::string s = won_ ? "You won!"
-                         : "Game over: " + std::to_string(onFoundations()) + " of " + std::to_string(totalCards()) +
-                               " cards on the foundations.";
+    std::string s = won_ ? "You won!" : "You lost: " + lostText() + ".";
     const std::string extra = extraResult();
     if (!extra.empty()) s += " " + extra;
     return s;

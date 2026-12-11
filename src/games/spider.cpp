@@ -134,6 +134,7 @@ protected:
         if (scoring()) lines.push_back("Score: " + std::to_string(score()));
     }
 
+    std::string lostText() const override { return std::to_string(runs()) + " of 8 runs finished"; }
     std::string extraResult() const override { return scoring() ? "Score: " + std::to_string(score()) + "." : ""; }
 
     std::string stockHint() const override {

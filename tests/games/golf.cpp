@@ -102,7 +102,7 @@ void golfTests() {
     CHECK(!r.act);                                 // 9 on 4: nothing happens
     CHECK(e->apply(play(at(1, 4))));
     CHECK(e->over() && !chain(*e).won());
-    CHECK(e->resultText() == "Game over: 1 card left on the table: a score of 1.");
+    CHECK(e->resultText() == "You lost: 1 card left on the table: a score of 1.");
     // Clicking the stock turns a card.
     auto t = createMatch(testSetup(g, 1, 6));
     sel.clear();
@@ -114,10 +114,24 @@ void golfTests() {
         Setup st = testSetup(g, 1, 8, 3);
         st.options = {0, 0, 1};
         auto h = createMatch(st);
+        h->keepTables(true);
         tabletop::Rng rng(2);
+        // The first end-of-hole box: a heading and the scorecard; the table
+        // behind it still shows the hole just played, and its waste is labelled.
+        for (int guard = 0; h->pauseId() == 0 && guard < 500; ++guard) CHECK(h->apply(h->hiddenCopy(0, rng)->aiAction(0, 3, rng)));
+        CHECK(h->pauseText().rfind("Hole 1 of 9 finished\n", 0) == 0 && h->pauseText().find("\nHole 1: ") != std::string::npos);
+        CHECK(h->pauseTable() != nullptr);
+        if (h->pauseTable()) {
+            const Scene behind = h->pauseTable()->scene(0, {});
+            CHECK(!behind.sidebar.empty() && behind.sidebar.back().rfind("Hole 1 of 9 finished, total ", 0) == 0);
+            bool waste = false;
+            for (const Zone& z : behind.zones) waste = waste || (z.id == patience::kWasteZone && z.label == "Waste");
+            CHECK(waste);
+        }
         for (int guard = 0; !h->over() && guard < 5000; ++guard) CHECK(h->apply(h->hiddenCopy(0, rng)->aiAction(0, 3, rng)));
         CHECK(h->over() && h->pauseId() == 9);
-        CHECK(h->resultText().find("Nine holes in ") != std::string::npos);
+        CHECK(h->resultText().find("ine holes in ") != std::string::npos);
+        CHECK(h->resultText().find("Holes: ") != std::string::npos);
     }
 
     // The tutorial's deal shows the main moves at once: plays from the first move.

@@ -74,7 +74,7 @@ void tripeaksTests() {
     CHECK(m->apply({kTurnStock, 0, {}}));          // the QC; the stock is empty
     // Nothing fits the Queen, and the stock is gone: the game is over.
     CHECK(m->over() && !chain(*m).won());
-    CHECK(m->resultText() == "Game over: 9 cards left on the peaks. Score: -9.");
+    CHECK(m->resultText() == "You lost: 9 cards left on the peaks. Score: -9.");
 
     // Wrapping round the corner (the default): K on Q, A on K, 2 on A. Each card in a run
     // scores one more than the last; a peak cleared scores 15.
@@ -88,7 +88,7 @@ void tripeaksTests() {
     CHECK(w->apply(play(kBottom)));                // Q on J: 1
     CHECK(w->apply(play(3)));                      // K on Q: 2
     CHECK(w->isLegal(play(4)));                    // Ace on King, round the corner
-    CHECK(w->tutorialHelp(0).find("The Ace of Clubs can go on the King of Hearts (one higher).") == 0);
+    CHECK(w->tutorialHelp(0).find("The Ace of Clubs can go on the King of Hearts (Kings and Aces join).") == 0);
     CHECK(w->apply(play(4)));                      // 3
     CHECK(wc.slots()[0].up);                       // the peak top turns up
     CHECK(sidebarScore(*w) == "Score: 6, run of 3");
@@ -109,7 +109,7 @@ void tripeaksTests() {
         CHECK(sidebarScore(*n).empty());
         CHECK(n->apply(play(kBottom + 1)));
         CHECK(n->apply({kTurnStock, 0, {}}));
-        CHECK(n->over() && n->resultText() == "Game over: 1 card left on the peaks.");
+        CHECK(n->over() && n->resultText() == "You lost: 1 card left on the peaks.");
     }
 
     // The tutorial's deal shows the main moves at once: plays from the first move.

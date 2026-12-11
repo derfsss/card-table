@@ -17,7 +17,10 @@ enum Opt { kOptPasses, kOptRuns };
 
 constexpr std::uint64_t kTutorialSeed = 58; // five Aces and 2s on top of the columns
 constexpr int kStockPile = 0, kWastePile = 1, kFirstFoundation = 2, kFoundations = 8, kFirstColumn = 10, kColumns = 10;
-constexpr float kPitch = 100, kLeft = (kScreenW - (kColumns - 1) * kPitch - kCardW) / 2, kTop = 44, kTableauTop = 168;
+// The top row sits low enough for the stock's and waste's labels; the two
+// stand apart from the foundations.
+constexpr float kPitch = 100, kLeft = (kScreenW - (kColumns - 1) * kPitch - kCardW) / 2, kTop = 62, kTableauTop = 184;
+constexpr float kStockShift = 30;
 
 class FortyThieves : public Searching {
 public:
@@ -27,8 +30,8 @@ public:
         piles_.resize(kFirstColumn + kColumns);
         piles_[kStockPile].kind = Kind::Stock;
         piles_[kWastePile].kind = Kind::Waste;
-        piles_[kStockPile].x = kLeft;
-        piles_[kWastePile].x = kLeft + kPitch;
+        piles_[kStockPile].x = kLeft - kStockShift;
+        piles_[kWastePile].x = kLeft + kPitch - kStockShift;
         piles_[kStockPile].y = piles_[kWastePile].y = kTop;
         for (int f = 0; f < kFoundations; ++f) {
             Pile& p = piles_[static_cast<size_t>(kFirstFoundation + f)];
@@ -49,6 +52,16 @@ public:
     }
 
     std::unique_ptr<Match> clone() const override { return std::make_unique<FortyThieves>(*this); }
+
+    Scene scene(int viewer, const std::vector<Pick>& sel) const override {
+        Scene sc = Searching::scene(viewer, sel);
+        for (Zone& z : sc.zones) {
+            if (z.id == kStockPile) z.label = "Stock";
+            if (z.id == kWastePile) z.label = "Waste";
+            if (z.id == kFirstFoundation + 3) z.label = "Foundations";
+        }
+        return sc;
+    }
 
 protected:
     std::unique_ptr<Searching> copy() const override { return std::make_unique<FortyThieves>(*this); }

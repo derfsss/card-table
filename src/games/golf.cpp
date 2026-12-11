@@ -2,6 +2,7 @@
 // top card of a column onto the waste when it is one higher or lower, or
 // turn a new waste card from the stock. Nothing goes on a King. The score
 // is the cards left on the table, as in golf: low is good.
+#include <algorithm>
 #include <numeric>
 
 #include "families/patience/spread.hpp"
@@ -38,19 +39,18 @@ public:
 
     std::string resultText() const override {
         if (holes() > 1 && static_cast<int>(scores_.size()) == holes())
-            return std::string(won_ ? "You won! " : "Game over. ") + "Nine holes in " + std::to_string(total()) +
-                   " (par is " + std::to_string(kPar) + ").";
+            return std::string(won_ ? "You won! Nine holes in " : "You lost: nine holes in ") + std::to_string(total()) +
+                   " (par is " + std::to_string(kPar) + "). Holes: " + scorecard() + ".";
         if (holes() > 1 && done_)
-            return "Game over after " + std::to_string(scores_.size()) + " of 9 holes, with a total of " +
-                   std::to_string(total()) + ".";
+            return "You lost: you gave up after " + std::to_string(scores_.size()) + " of 9 holes, with a total of " +
+                   std::to_string(total()) + (scores_.empty() ? "." : ". Holes: " + scorecard() + ".");
         const int left = cardsLeft(slots_);
         if (left == 0) {
             const int st = static_cast<int>(stock_.size());
-            return "You won! Every card is off the table, with " + std::to_string(st) +
-                   (st == 1 ? " card" : " cards") + " left in the stock: a score of " + std::to_string(-st) + ".";
+            return "You won! Every card is off the table, with " + countOf(st, "card") + " left in the stock: a score of " +
+                   std::to_string(-st) + ".";
         }
-        return "Game over: " + std::to_string(left) + (left == 1 ? " card" : " cards") +
-               " left on the table: a score of " + std::to_string(left) + ".";
+        return "You lost: " + countOf(left, "card") + " left on the table: a score of " + std::to_string(left) + ".";
     }
 
     std::vector<TutorialNote> tutorialTour(int /*viewer*/) const override {
@@ -85,8 +85,12 @@ protected:
 
     std::string scoreLine() const override {
         if (holes() == 1) return "";
-        return "Hole " + std::to_string(scores_.size() + 1 > 9 ? 9 : scores_.size() + 1) + " of 9, total " +
-               std::to_string(total());
+        // Between the end of a hole and the next deal (the table behind the
+        // end-of-hole box), the hole just played.
+        const int played = static_cast<int>(scores_.size());
+        if (played > 0 && (done_ || dealDone()))
+            return "Hole " + std::to_string(played) + " of 9 finished, total " + std::to_string(total());
+        return "Hole " + std::to_string(std::min(played + 1, 9)) + " of 9, total " + std::to_string(total());
     }
     std::string tip() const override {
         return "Tip: before you play, look for the longest run you can make, and keep cards that join runs "
@@ -102,17 +106,22 @@ protected:
             return;
         }
         const int hole = static_cast<int>(scores_.size());
-        std::string line = "Hole " + std::to_string(hole) + ": " +
-                           (cleared ? "the table is cleared with " + std::to_string(-score) + " left in the stock"
-                                    : std::to_string(left) + (left == 1 ? " card" : " cards") + " left") +
-                           ", a score of " + std::to_string(score) + ". Total " + std::to_string(total()) + ".";
-        say(line);
+        const std::string how = cleared ? "the table is cleared with " + countOf(-score, "card") + " left in the stock"
+                                        : countOf(left, "card") + " left on the table";
+        say("Hole " + std::to_string(hole) + ": " + how + ", a score of " + std::to_string(score) + ". Total " +
+            std::to_string(total()) + ".");
+        // The end-of-hole box: a heading, this hole, then the scorecard so far.
+        std::string box = "Hole " + std::to_string(hole) + " of 9 finished\n\n" + how + ": a score of " +
+                          std::to_string(score) + ".\n\nScorecard\n";
+        for (int h = 0; h < hole; ++h)
+            box += "Hole " + std::to_string(h + 1) + ": " + std::to_string(scores_[static_cast<size_t>(h)]) + "\n";
+        box += "Total: " + std::to_string(total()) + " (par for nine holes is " + std::to_string(kPar) + ")";
         if (hole == holes()) {
             finish(total() <= kPar);
-            pause(line + "\n" + resultText());
+            pause(box + "\n\n" + resultText());
             return;
         }
-        pause(line);
+        pause(box);
         deal();
     }
 
@@ -122,6 +131,12 @@ private:
     bool kingsBlock() const { return setup_.opt(kOptKings) == 0 && !wrap(); }
     int holes() const { return setup_.opt(kOptHoles) == 1 ? 9 : 1; }
     int total() const { return std::accumulate(scores_.begin(), scores_.end(), 0); }
+    // The scores so far, hole by hole: "10, 3, -2".
+    std::string scorecard() const {
+        std::string s;
+        for (size_t h = 0; h < scores_.size(); ++h) s += (h ? ", " : "") + std::to_string(scores_[h]);
+        return s;
+    }
 
     void deal() {
         std::vector<Card> deck = makeDeck();

@@ -72,8 +72,8 @@ void clockTests() {
         const bool won = dynamic_cast<const patience::Patience&>(*m).won();
         CHECK(won == (down == 0));
         CHECK(m->resultText() == (won ? "You won! Every card is face up."
-                                      : "The fourth King came up with " + std::to_string(down) +
-                                            (down == 1 ? " card" : " cards") + " still face down."));
+                                      : "You lost: the fourth King came up with " + countOf(down, "card") +
+                                            " still face down."));
         wins += won;
     }
     // About one deal in thirteen comes out.

@@ -88,7 +88,7 @@ void fortyThievesTests() {
     CHECK(q->tutorialHelp(0).find("9 of Diamonds can go on the 10 of Diamonds (same suit, one lower)") !=
           std::string::npos);
     CHECK(q->apply({kGiveUp, 0, {}}));
-    CHECK(q->over() && q->resultText() == "Game over: 0 of 104 cards on the foundations.");
+    CHECK(q->over() && q->resultText() == "You lost: 0 of 104 cards on the foundations.");
 
     // Every level finishes its games.
     for (int level = 1; level <= 3; ++level) {

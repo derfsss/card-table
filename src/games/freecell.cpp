@@ -19,7 +19,9 @@ enum Multi { kMultiSupermove = 0, kMultiOne = 1, kMultiRelaxed = 2 };
 
 constexpr std::uint64_t kTutorialSeed = 5;
 constexpr int kFirstFoundation = 0, kFirstColumn = 4, kColumns = 8, kFirstCell = kFirstColumn + kColumns;
-constexpr float kPitch = 100, kLeft = (kScreenW - (kColumns - 1) * kPitch - kCardW) / 2, kTop = 44, kTableauTop = 168;
+// The top row sits low enough for its labels ("Free cells", "Foundations").
+constexpr float kPitch = 100, kLeft = (kScreenW - (kColumns - 1) * kPitch - kCardW) / 2, kTop = 62, kTableauTop = 184;
+constexpr float kGroupGap = 60; // between the free cells and the foundations
 
 class FreeCell : public Solitaire {
 public:
@@ -28,16 +30,19 @@ public:
         rng_.shuffle(deck);
         const int cells = 4 - std::clamp(setup_.opt(kOptCells), 0, 3);
         piles_.resize(static_cast<size_t>(kFirstCell + cells));
-        for (int f = 0; f < 4; ++f) {
-            Pile& p = piles_[static_cast<size_t>(kFirstFoundation + f)];
-            p.kind = Kind::Foundation;
-            p.x = kLeft + (4 + f) * kPitch + 16; // a gap between the cells and the foundations
-            p.y = kTop;
-        }
+        // The cells, a gap, the foundations: the row centred, however many cells.
+        const float rowW = static_cast<float>(cells + 4 - 1) * kPitch + kCardW + kGroupGap - (kPitch - kCardW);
+        const float rowLeft = (kScreenW - rowW) / 2;
         for (int c = 0; c < cells; ++c) {
             Pile& p = piles_[static_cast<size_t>(kFirstCell + c)];
             p.kind = Kind::Cell;
-            p.x = kLeft + c * kPitch - 16;
+            p.x = rowLeft + static_cast<float>(c) * kPitch;
+            p.y = kTop;
+        }
+        for (int f = 0; f < 4; ++f) {
+            Pile& p = piles_[static_cast<size_t>(kFirstFoundation + f)];
+            p.kind = Kind::Foundation;
+            p.x = rowLeft + static_cast<float>(cells + f) * kPitch - (kPitch - kCardW) + kGroupGap;
             p.y = kTop;
         }
         for (int c = 0; c < kColumns; ++c) {
@@ -51,6 +56,17 @@ public:
     }
 
     std::unique_ptr<Match> clone() const override { return std::make_unique<FreeCell>(*this); }
+
+    // Labels over the two groups of the top row, near each group's middle.
+    Scene scene(int viewer, const std::vector<Pick>& sel) const override {
+        Scene sc = Solitaire::scene(viewer, sel);
+        const int cells = static_cast<int>(piles_.size()) - kFirstCell;
+        for (Zone& z : sc.zones) {
+            if (cells > 0 && z.id == kFirstCell + (cells - 1) / 2) z.label = cells == 1 ? "Free cell" : "Free cells";
+            if (z.id == kFirstFoundation + 1) z.label = "Foundations";
+        }
+        return sc;
+    }
 
     // The most cards that may move as one to `to` now.
     int maxMove(int to) const {
@@ -105,12 +121,16 @@ protected:
         for (const Pile& p : piles_)
             if (p.kind == Kind::Cell && p.empty()) ++cells;
         lines.push_back("Free cells empty: " + std::to_string(cells));
-        if (setup_.opt(kOptMulti) == kMultiSupermove) {
-            int cols = 0;
-            for (const Pile& p : piles_)
+        if (setup_.opt(kOptMulti) == kMultiSupermove && !done_) {
+            int cols = 0, left = 0;
+            for (const Pile& p : piles_) {
                 if (p.kind == Kind::Tableau && p.empty()) ++cols;
-            lines.push_back("Cards you can move at once: " + std::to_string((cells + 1) << cols) +
-                            (cols ? " (half that to an empty column)" : ""));
+                if (p.kind != Kind::Foundation) left += p.size();
+            }
+            // Never more than the cards still to play.
+            const int most = (cells + 1) << cols;
+            lines.push_back("Cards you can move at once: " + std::to_string(std::min(most, left)) +
+                            (cols && most / 2 < left ? " (half that to an empty column)" : ""));
         }
     }
 

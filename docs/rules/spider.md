@@ -62,7 +62,7 @@ finished.
 - **Scoring:** Windows also takes a point off for each undo; Card Table's
   undo takes back the move and its point, so an undone move costs nothing.
 - **The end:** you click **Give up** when you are stuck; the game ends with
-  the count of cards on the foundations.
+  the count of runs finished (of eight).
 
 ## Playing in Card Table
 
