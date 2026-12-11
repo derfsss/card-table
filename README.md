@@ -123,10 +123,13 @@ and let go where it goes. Clicking the card, then clicking where it goes,
 works too.
 
 At the end of each hand a box shows the scores over the hand just played;
-press **Continue** (or Enter) for the next deal. In the poker games it shows
-each hand that was shown at the showdown as cards: the ones that make the
-hand first and outlined in gold, then the rest, with the winner's row
-highlighted. If you are out of the game (out of chips, knocked out) while the
+press **Continue** (or Enter) for the next deal, or **Look at table** to see
+the finished hand without the box (**Back to the scores** brings it back).
+In the poker games it shows each hand that was shown at the showdown as
+cards: the five that play outlined in gold, then the rest, with the winner's
+row highlighted; Gin Rummy, Cribbage and Pinochle show their hands, melds or
+crib as cards too. The result box at the end lists every player (or side)
+with their final score. If you are out of the game (out of chips, knocked out) while the
 computer players play on, **Skip to the end** plays the rest at once and
 shows the result.
 
