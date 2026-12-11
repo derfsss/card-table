@@ -104,6 +104,8 @@ void whistTests() {
         CHECK(tricks::whistScores(*m) == (std::vector<int>{0, 7, 0, 1}));
         CHECK(m->standings() == (std::vector<int>{3, 1, 0, 2}));
         CHECK(m->resultText() == "B and D win 7 to 0!");
+        const auto rl = m->resultLines();
+        CHECK(rl.size() == 2 && rl[0].who == "B and D" && rl[0].score == "7 points" && rl[1].score == "0 points");
     }
     // Honours on, game to 10: 7 for tricks, then 4 for holding all four
     // honours: 2 + 7 + 4 = 13, which wins the game.

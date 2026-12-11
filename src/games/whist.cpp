@@ -79,6 +79,12 @@ public:
                std::to_string(scores_[1 - w]) + "!";
     }
 
+    std::vector<ResultLine> resultLines() const override {
+        const int w = winningTeam();
+        auto score = [&](int t) { return rubber() ? countOf(games_[t], "game") : countOf(scores_[t], "point"); };
+        return resultSides({{{w, w + 2}, score(w)}, {{1 - w, 3 - w}, score(1 - w)}});
+    }
+
     // ---- Computer players ---------------------------------------------------
 
     Action aiAction(int seat, int level, tabletop::Rng& rng) const override {
@@ -124,7 +130,8 @@ public:
                      "unless someone plays a higher trump. Otherwise the highest card of the suit led wins. The "
                      "winner leads the next trick.",
                      kPointNothing});
-        t.push_back({"The name plates show each player's side and how many tricks that side has won this hand.",
+        t.push_back({"The name plates show how many tricks each player's side has won this hand: partners share "
+                     "one count.",
                      kPointTags});
         t.push_back({"The scores, the trump suit and the dealer are here.", kPointSidebar});
         t.push_back({"Every card played and every trick won is written here, newest at the bottom.", kPointLog});
@@ -152,8 +159,9 @@ public:
         std::vector<std::string> line2(4);
         for (int s = 0; s < 4; ++s) {
             counts[static_cast<size_t>(s)] = static_cast<int>(hands_[static_cast<size_t>(s)].size());
-            line2[static_cast<size_t>(s)] = std::string(s % 2 == 0 ? "Side A" : "Side B") + "  tricks " +
-                                            std::to_string(tricks_[s % 2]) + (s == dealer_ ? "  (dealer)" : "");
+            // Tricks are counted for the side, not the player.
+            line2[static_cast<size_t>(s)] =
+                "side has " + countOf(tricks_[s % 2], "trick") + (s == dealer_ ? "  (dealer)" : "");
         }
         addTable(sc, viewer, 4, counts, line2, waitingOn());
         if (!trick_.empty()) addCentre(sc, viewer, 4, trick_, -1);
@@ -162,10 +170,15 @@ public:
             Zone z;
             z.id = kZoneTrumpCard;
             z.lay = Lay::Pile;
-            z.x = 880;
-            z.y = 300;
-            z.label = "Turned up";
-            z.cards.push_back(SceneCard{trumpCard_, true});
+            // Away from the trick and the seats: it belongs to the dealer,
+            // who still holds it (so in the dealer's own view it is dimmed:
+            // the card in the hand is the one to play).
+            z.x = 975;
+            z.y = 440;
+            z.label = viewer == dealer_ ? "Your trump card" : "Dealer's trump card";
+            SceneCard c{trumpCard_, true};
+            c.dim = viewer == dealer_;
+            z.cards.push_back(c);
             sc.zones.push_back(z);
         }
         if (seated) {
@@ -186,13 +199,12 @@ public:
         sc.sidebar.push_back("Dealer: " + seatName(dealer_));
         sc.sidebar.push_back("");
         for (int t = 0; t < 2; ++t) {
-            sc.sidebar.push_back(std::string(t == 0 ? "Side A: " : "Side B: ") + tricks::pairName(*this, t, t + 2));
-            std::string l = "   " + std::to_string(scores_[t]) + (scores_[t] == 1 ? " point" : " points") + ", " +
-                            std::to_string(tricks_[t]) + (tricks_[t] == 1 ? " trick" : " tricks") + " this hand";
+            sc.sidebar.push_back(tricks::pairName(*this, t, t + 2) + ":");
+            std::string l = "   " + countOf(scores_[t], "point") + ", " + countOf(tricks_[t], "trick") + " this hand";
             sc.sidebar.push_back(l);
             if (rubber()) sc.sidebar.push_back("   games won: " + std::to_string(games_[t]));
         }
-        if (honoursOn()) sc.sidebar.push_back("Honours count");
+        if (honoursOn()) sc.sidebar.push_back("Honours scored: A K Q J of trumps");
         return sc;
     }
 

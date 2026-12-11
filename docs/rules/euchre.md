@@ -100,7 +100,8 @@ The first side to reach **10 points** wins.
 ## Playing in Card Table
 
 - **First round:** press **Pass** or **Order up** (the dealer's button says
-  **Pick up**). Set **Go alone: yes** before bidding to play alone. When a
+  **Pick up**). To play alone, press **Go alone** first: the bid buttons
+  then say so (**Play with partner** takes it back). When a
   maker goes alone, a defender may press **Defend alone**.
 - **Second round:** press the button for the suit you name, or **Pass**.
 - **Dealer's discard:** after picking up the up-card, click a card to throw

@@ -4,6 +4,7 @@
 #include <sstream>
 
 #include "cards/table.hpp"
+#include "families/tricks/trickmatch.hpp"
 #include "families/tricks/tricks.hpp"
 #include "games/games.hpp"
 
@@ -98,8 +99,15 @@ public:
 
     std::string resultText() const override {
         const auto st = standings();
-        return seatName(st[0]) + " wins with " + std::to_string(scores_[static_cast<size_t>(st[0])]) + " points!";
+        // Why the game ended: the highest score reached the limit (the
+        // result box lists the scores).
+        const int top = st.back();
+        if (scores_[static_cast<size_t>(top)] >= limit())
+            return seatName(st[0]) + " wins: " + seatName(top) + " reached " + std::to_string(limit()) + ".";
+        return seatName(st[0]) + " wins with " + countOf(scores_[static_cast<size_t>(st[0])], "point") + "!";
     }
+
+    std::string resultScore(int s) const override { return countOf(scores_[static_cast<size_t>(s)], "point"); }
 
     // ---- Tutorial -----------------------------------------------------------
 
@@ -209,14 +217,16 @@ public:
             counts[static_cast<size_t>(s)] = static_cast<int>(hands_[static_cast<size_t>(s)].size());
             std::string l = "Score " + std::to_string(scores_[static_cast<size_t>(s)]);
             const int pts = handPoints(s);
-            if (phase_ != kPassing && pts != 0) l += "  (this hand " + std::to_string(pts) + ")";
+            if (phase_ != kPassing && pts != 0) l += "  (hand " + std::to_string(pts) + ")";
             if (phase_ == kPassing && !passes_[static_cast<size_t>(s)].empty()) l += "  - passed";
             line2[static_cast<size_t>(s)] = l;
         }
         addTable(sc, viewer, n, counts, line2, waitingOn());
 
-        if (!trick_.empty()) addCentre(sc, viewer, n, trick_, -1);
-        else if (!lastTrick_.empty()) addCentre(sc, viewer, n, lastTrick_, lastWinner_);
+        // Five seats: cards placed towards their players overlap, so a row.
+        auto centre = n >= 5 ? &tricks::addCentreRow : &addCentre;
+        if (!trick_.empty()) centre(sc, viewer, n, trick_, -1);
+        else if (!lastTrick_.empty()) centre(sc, viewer, n, lastTrick_, lastWinner_);
 
         if (seated) {
             const auto shown = sortedHand(hands_[static_cast<size_t>(viewer)]);
@@ -263,6 +273,8 @@ public:
         sc.sidebar.push_back("Hand " + std::to_string(handNo_) + "   (game to " + std::to_string(limit()) + ")");
         sc.sidebar.push_back("Passing: " + (passOffset_ == 0 ? std::string("none this hand") : dir));
         sc.sidebar.push_back(broken_ ? "Hearts are broken" : "Hearts not broken");
+        sc.sidebar.push_back("Hearts 1 each, Queen of Spades 13");
+        if (jackOn()) sc.sidebar.push_back("Jack of Diamonds -10");
         sc.sidebar.push_back("");
         for (int s : standings())
             sc.sidebar.push_back(seatName(s) + ": " + std::to_string(scores_[static_cast<size_t>(s)]));
@@ -331,6 +343,7 @@ protected:
             const Card c = a.args[0];
             removeCards(hand, {c});
             trick_.push_back({a.seat, c});
+            say(seatName(a.seat) + " plays the " + cardName(c) + ".");
             if (suitOf(c) == kHearts && !broken_) {
                 broken_ = true;
                 say("Hearts are broken.");
@@ -346,7 +359,7 @@ protected:
                 if (scoring(pl.second)) taken_[static_cast<size_t>(w)].push_back(pl.second);
                 pts += cardPoints(pl.second);
             }
-            say(seatName(w) + " takes the trick" + (pts ? " (" + std::to_string(pts) + (pts == 1 || pts == -1 ? " point)." : " points).") : "."));
+            say(seatName(w) + " takes the trick" + (pts ? " (" + countOf(pts, "point") + ")." : "."));
             lastTrick_ = trick_;
             lastWinner_ = w;
             trick_.clear();

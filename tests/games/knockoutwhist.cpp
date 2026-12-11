@@ -75,7 +75,7 @@ void knockoutWhistTests() {
         CHECK(m->over());
         CHECK(m->waitingOn().empty());
         CHECK(m->standings()[0] == 0);
-        CHECK(m->resultText() == "A wins Knockout Whist!");
+        CHECK(m->resultText() == "A wins: the last player left in.");
         CHECK(plate(*m, 0, 1) == "Knocked out");
     }
 
@@ -87,9 +87,11 @@ void knockoutWhistTests() {
         CHECK(classic::knockoutWhistState(*m) == (std::vector<int>{0, 0, 0, 1, 1, 1}));
         CHECK(m->waitingOn() == std::vector<int>{0});
         CHECK(m->legalActions(0).size() == 4);
+        CHECK(m->scene(0, {}).prompt == "You took the most tricks: choose trumps for this hand.");
         CHECK(m->apply({kTrump, 0, {kHearts}}));
         CHECK(sidebarHas(m->scene(0, {}), "Trumps: Hearts"));
-        CHECK(plate(*m, 0, 1).find("Dog's life") == 0);
+        CHECK(sidebarHas(m->scene(0, {}), "Dog's life: B, C"));
+        CHECK(plate(*m, 0, 1) == "Dog's life, 0 tricks");
         // Hand 6: seat 0 has two cards, the dogs one each. Seat 0 dealt, so
         // seat 1 leads: it may knock, passing the lead on.
         CHECK(m->scene(1, {}).zones.back().cards.size() == 1);
@@ -124,6 +126,10 @@ void knockoutWhistTests() {
         CHECK(m->over());
         CHECK(m->standings()[0] == 2);
         CHECK(m->winners() == std::vector<int>{2});
+        CHECK(m->resultText() == "C wins: took the last trick.");
+        const auto rl = m->resultLines();
+        CHECK(rl.size() == 3 && rl[0].who == "C" && rl[0].score == "winner, 1 trick" && rl[1].score == "out in hand 7, 0 tricks" &&
+              rl[2].place == 2);
     }
 
     // A seat already out is never waited on and gets no cards.

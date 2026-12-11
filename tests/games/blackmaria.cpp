@@ -133,7 +133,8 @@ void blackMariaTests() {
         auto m = classic::rigBlackMaria(s, twoTricks({90, 0, 0}));
         playOut(*m);
         CHECK(m->standings() == (std::vector<int>{1, 2, 0}));
-        CHECK(m->resultText() == "B wins with 0 points!");
+        CHECK(m->resultText() == "B wins: A reached 100.");
+        CHECK(m->resultLines().front().score == "0 points");
         CHECK(scoreTwoTricks(0, {90, 7, 0}, &over) == (std::vector<int>{114, 7, 7}));
         CHECK(!over);
     }

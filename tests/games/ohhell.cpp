@@ -47,10 +47,17 @@ std::vector<int> scoreTwoCards(int scoring) {
     CHECK(m->waitingOn()[0] == 0);
     CHECK(m->apply({kBid, 0, {2}}));
     CHECK(m->apply({kBid, 1, {0}}));
+    CHECK(sidebarHas(m->scene(0, {}), "Bids so far: 2 for 2 tricks"));
     CHECK(!m->isLegal({kBid, 2, {0}})); // the hook
     CHECK(m->legalActions(2).size() == 2); // 1 or 2
     CHECK(m->apply({kBid, 2, {2}}));
+    CHECK(sidebarHas(m->scene(0, {}), "Bids: 4 for 2 tricks (2 over)"));
+    for (const SeatTag& t : m->scene(0, {}).tags)
+        CHECK(t.line2 == (t.seat == 1 ? "bid 0, won 0" : t.seat == 2 ? "bid 2, won 0  (dealer)" : "bid 2, won 0"));
     playOut(*m);
+    // A miss says so in the end-of-hand box.
+    CHECK(m->pauseText().find("bid 2, won 0 - missed") != std::string::npos);
+    CHECK(m->pauseText().find("bid 2, won 2 - exact!") != std::string::npos);
     return tricks::ohHellScores(*m);
 }
 

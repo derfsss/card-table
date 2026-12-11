@@ -58,6 +58,20 @@ void spadesTests() {
         CHECK(m->waitingOn()[0] == 0);
         CHECK(m->legalActions(0).size() == 14);
         CHECK(!m->isLegal({kBid, 0, {14}}));
+        // The sidebar names the sides, and shows a side's bid only once both
+        // partners have bid.
+        auto has = [](const Scene& sc, const std::string& l) {
+            for (const std::string& x : sc.sidebar)
+                if (x == l) return true;
+            return false;
+        };
+        CHECK(m->apply({kBid, 0, {3}}));
+        CHECK(has(m->scene(0, {}), "A and C:"));
+        CHECK(has(m->scene(0, {}), "   still bidding"));
+        CHECK(!has(m->scene(0, {}), "   bid 3, won 0"));
+        CHECK(m->apply({kBid, 1, {2}}));
+        CHECK(m->apply({kBid, 2, {1}}));
+        CHECK(has(m->scene(0, {}), "   bid 4, won 0"));
         CHECK(!m->isLegal({kBid, 0, {-1}}));
         CHECK(!m->isLegal({kBid, 1, {3}})); // not seat 1's turn
         CHECK(!m->isLegal({kBlind, 0, {1}})); // scores level: no blind nil
@@ -156,6 +170,9 @@ void spadesTests() {
         CHECK(m->over());
         CHECK(m->standings() == (std::vector<int>{1, 3, 0, 2}));
         CHECK(m->resultText() == "B and D win 512 to 400!");
+        const auto rl = m->resultLines();
+        CHECK(rl.size() == 2 && rl[0].who == "B and D" && rl[0].score == "512 points" && rl[1].who == "A and C" &&
+              rl[1].score == "400 points" && rl[1].place == 2);
     }
     // Blind nil: side A is 100 behind, so seat 0 is offered it before seeing its cards.
     // Seat 0 bids blind nil, passes two cards to seat 2, which passes two back.

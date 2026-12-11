@@ -81,6 +81,8 @@ public:
         return order;
     }
 
+    std::string resultScore(int s) const override { return countOf(scores_[static_cast<size_t>(s)], "point"); }
+
     std::string resultText() const override {
         const auto st = standings();
         const int top = scores_[static_cast<size_t>(st[0])];
@@ -190,9 +192,12 @@ public:
         for (int s = 0; s < n; ++s) {
             counts[static_cast<size_t>(s)] = static_cast<int>(hands_[static_cast<size_t>(s)].size());
             const int b = bids_[static_cast<size_t>(s)];
-            std::string l = "Score " + std::to_string(scores_[static_cast<size_t>(s)]);
-            if (b >= 0) l += "  bid " + std::to_string(b) + ", won " + std::to_string(taken_[static_cast<size_t>(s)]);
-            if (s == dealer_) l += "  (D)";
+            // Once a seat has bid, its bid and tricks (the scores are in the
+            // sidebar): score, bid and tricks together don't fit a plate.
+            std::string l = b >= 0 && phase_ != kOver
+                                ? "bid " + std::to_string(b) + ", won " + std::to_string(taken_[static_cast<size_t>(s)])
+                                : "Score " + std::to_string(scores_[static_cast<size_t>(s)]);
+            if (s == dealer_ && phase_ != kOver) l += "  (dealer)";
             line2[static_cast<size_t>(s)] = l;
         }
         addTable(sc, viewer, n, counts, line2, waitingOn());
@@ -246,7 +251,16 @@ public:
         sc.sidebar.push_back("Hand " + std::to_string(handIndex_ + 1) + " of " + std::to_string(sizes_.size()) + ": " +
                              std::to_string(handSize_) + (handSize_ == 1 ? " card" : " cards"));
         sc.sidebar.push_back("Trumps: " + std::string(trump_ >= 0 ? suitName(trump_) : "none"));
-        sc.sidebar.push_back("Bids: " + std::to_string(sum) + " for " + std::to_string(handSize_) + " tricks");
+        // The bids against the tricks: over, under or (with the hook off) even.
+        bool allBid = true;
+        for (int s = 0; s < n; ++s) allBid = allBid && bids_[static_cast<size_t>(s)] >= 0;
+        std::string bidLine = (allBid ? "Bids: " : "Bids so far: ") + std::to_string(sum) + " for " +
+                              countOf(handSize_, "trick");
+        if (allBid)
+            bidLine += sum > handSize_   ? " (" + std::to_string(sum - handSize_) + " over)"
+                       : sum < handSize_ ? " (" + std::to_string(handSize_ - sum) + " under)"
+                                         : " (even)";
+        sc.sidebar.push_back(bidLine);
         sc.sidebar.push_back("");
         for (int s : standings())
             sc.sidebar.push_back(seatName(s) + ": " + std::to_string(scores_[static_cast<size_t>(s)]));
@@ -460,7 +474,7 @@ private:
             const int g = handScore(b, w);
             lastGain_[static_cast<size_t>(s)] = g;
             scores_[static_cast<size_t>(s)] += g;
-            sum << seatName(s) << ": bid " << b << ", won " << w << (b == w ? " - exact! " : " ") << (g >= 0 ? "+" : "")
+            sum << seatName(s) << ": bid " << b << ", won " << w << (b == w ? " - exact! " : " - missed ") << (g >= 0 ? "+" : "")
                 << g << "   total " << scores_[static_cast<size_t>(s)] << "\n";
         }
         if (handIndex_ + 1 >= static_cast<int>(sizes_.size())) {

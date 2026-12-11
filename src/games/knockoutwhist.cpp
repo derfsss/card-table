@@ -100,7 +100,15 @@ public:
 
     std::string resultText() const override {
         if (winner_ < 0) return "No winner yet.";
-        return seatName(winner_) + " wins Knockout Whist!";
+        return seatName(winner_) + " wins: " + (handNo_ >= kHands ? "took the last trick." : "the last player left in.");
+    }
+
+    // With the game's tricks, which break ties between those out in the same hand.
+    std::string resultScore(int s) const override {
+        const std::string t = ", " + countOf(gameTricks_[static_cast<size_t>(s)], "trick");
+        if (s == winner_) return "winner" + t;
+        if (!out_[static_cast<size_t>(s)]) return "";
+        return "out in hand " + std::to_string(std::min(outHand_[static_cast<size_t>(s)], kHands)) + t;
     }
 
     // ---- Tutorial -----------------------------------------------------------
@@ -143,7 +151,9 @@ public:
         if (phase_ == kOver) return resultText();
         if (waitingOn()[0] != seat) return "Waiting for " + seatName(waitingOn()[0]) + ".";
         if (phase_ == kChoosing)
-            return "You took the most tricks last hand, so you choose trumps for this one. Look at your cards: "
+            return std::string(byCut_ ? "You tied for the most tricks last hand and won the cut"
+                                      : "You took the most tricks last hand") +
+                   ", so you choose trumps for this one. Look at your cards: "
                    "pick the suit you hold most of, or the one with your highest cards. Trumps beat every other "
                    "suit, so a long trump suit wins tricks once the others run out.";
         const int w = won_[static_cast<size_t>(seat)];
@@ -191,9 +201,9 @@ public:
             if (out_[static_cast<size_t>(s)]) l = "Knocked out";
             else {
                 if (s == winner_) l = "Winner!  ";
-                if (dog_[static_cast<size_t>(s)]) l += "Dog's life  ";
-                l += "tricks " + std::to_string(won_[static_cast<size_t>(s)]);
-                if (s == dealer_) l += "  (D)";
+                if (dog_[static_cast<size_t>(s)]) l += "Dog's life, ";
+                l += countOf(won_[static_cast<size_t>(s)], "trick");
+                if (s == dealer_) l += "  (dealer)";
             }
             line2[static_cast<size_t>(s)] = l;
         }
@@ -206,8 +216,9 @@ public:
             Zone z;
             z.id = kZoneTrumpCard;
             z.lay = Lay::Pile;
-            z.x = 880;
-            z.y = 300;
+            // Away from the trick, so it isn't read as part of it.
+            z.x = 975;
+            z.y = 440;
             z.label = "Trumps";
             z.cards.push_back(SceneCard{turnUp_, true});
             sc.zones.push_back(z);
@@ -226,7 +237,8 @@ public:
             sc.prompt = resultText();
         } else if (phase_ == kChoosing) {
             if (myTurn) {
-                sc.prompt = "You took the most tricks: choose trumps for this hand.";
+                sc.prompt = byCut_ ? "You won the cut for most tricks: choose trumps for this hand."
+                                   : "You took the most tricks: choose trumps for this hand.";
                 for (int s = 0; s < 4; ++s) sc.buttons.push_back({kBtnSuit + s, suitName(s)});
             } else {
                 sc.prompt = seatName(chooser_) + " is choosing trumps.";
@@ -249,15 +261,21 @@ public:
                              std::to_string(cards_) + (cards_ == 1 ? " card" : " cards"));
         sc.sidebar.push_back("Trumps: " + std::string(trump_ >= 0 ? suitName(trump_) : "not chosen yet"));
         sc.sidebar.push_back("Dealer: " + seatName(dealer_));
-        sc.sidebar.push_back(std::string("Dog's life: ") + (!dogOn() ? "not played" : dogUsed_ ? "used" : "still to come"));
+        // Who has a dog's life now, else whether it is still to come.
+        std::string dogs;
+        for (int s = 0; s < n; ++s)
+            if (dog_[static_cast<size_t>(s)] && !out_[static_cast<size_t>(s)]) dogs += (dogs.empty() ? "" : ", ") + seatName(s);
+        sc.sidebar.push_back("Dog's life: " + (!dogs.empty() ? dogs : !dogOn() ? std::string("not played")
+                                                                : dogUsed_  ? std::string("used")
+                                                                            : std::string("still to come")));
         sc.sidebar.push_back("");
         int in = 0;
         for (int s = 0; s < n; ++s) in += !out_[static_cast<size_t>(s)];
         sc.sidebar.push_back("Still in: " + std::to_string(in) + " of " + std::to_string(n));
         for (int s : standings()) {
             std::string l = seatName(s) + ": ";
-            if (out_[static_cast<size_t>(s)]) l += "out in hand " + std::to_string(outHand_[static_cast<size_t>(s)]);
-            else l += std::to_string(won_[static_cast<size_t>(s)]) + (won_[static_cast<size_t>(s)] == 1 ? " trick" : " tricks");
+            if (out_[static_cast<size_t>(s)]) l += "out in hand " + std::to_string(std::min(outHand_[static_cast<size_t>(s)], kHands));
+            else l += countOf(won_[static_cast<size_t>(s)], "trick");
             sc.sidebar.push_back(l);
         }
         return sc;
@@ -348,6 +366,7 @@ private:
     int dealer_ = 0, handNo_ = 0, cards_ = 7, trump_ = -1, chooser_ = -1, winner_ = -1, tricksPlayed_ = 0;
     size_t acted_ = 0; // how many of actors_ have played or knocked to this trick
     bool dogUsed_ = false;
+    bool byCut_ = false; // the trumps chooser won a cut for most tricks (for the prompt)
 
     bool dogOn() const { return setup_.opt(kOptDog) == 0; }
     bool trumpsChosen() const { return setup_.opt(kOptTrumps) == 0; }
@@ -542,6 +561,7 @@ private:
             for (int s = 0; s < n; ++s)
                 if (won_[static_cast<size_t>(s)] == most && !out_[static_cast<size_t>(s)]) tied.push_back(s);
             chooser = tied[static_cast<size_t>(rng_.below(static_cast<int>(tied.size())))];
+            byCut_ = tied.size() > 1;
             if (tied.size() > 1) {
                 sum << "Most tricks are tied: " << seatName(chooser) << " wins the cut and chooses trumps.";
                 note("Most tricks are tied: " + seatName(chooser) + " wins the cut.");
