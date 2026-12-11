@@ -368,6 +368,7 @@ void App::auditStep() {
     audit::beginFrame();
     if (!auditBuilt_) {
         auditBuilt_ = true;
+        SDL_CreateDirectory(auditDir.c_str()); // the report and pictures go here
         settings.aiSpeed = 3;
         settings.summaries = 0;
         const std::string you = auditShort ? "Player" : kLong;
