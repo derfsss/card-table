@@ -219,14 +219,22 @@ App::~App() = default;
 
 bool App::init(SDL_Window* w, SDL_Renderer* r, const std::string& prefOverride) {
     window_ = w;
+#ifdef __amigaos4__
+    // The program's own drawer, whatever the current directory (a Shell or
+    // dock start from elsewhere would otherwise put the folders there).
+    const std::string progDir = "PROGDIR:";
+#else
     const char* base = SDL_GetBasePath();
     const std::string progDir = base ? base : "";
+#endif
     assetRoot = progDir + "assets/";
     // Saves and settings go in folders beside the program (or in --prefs
     // FOLDER for test runs). If the program's folder can't be written to
     // (installed read-only), they go in the user's folder instead.
     std::string root = prefOverride.empty() ? progDir : prefOverride;
-    if (!root.empty() && root.back() != '/' && root.back() != '\\') root += '/';
+    // (A name ending in ':' is a whole volume or assign: "PROGDIR:/" would be
+    // the folder above it on AmigaOS.)
+    if (!root.empty() && root.back() != '/' && root.back() != '\\' && root.back() != ':') root += '/';
     if (!makeFolders(root)) {
         if (char* p = SDL_GetPrefPath("", "Card Table")) {
             SDL_Log("Can't write to %s; keeping saves and settings in %s", root.c_str(), p);
