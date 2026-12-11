@@ -11,6 +11,9 @@ Writes:
   packaging/amigaos4/CardTable.info the program icon: its 64x64 pictures
       (normal and selected) replace the ARGB chunks of the existing file;
       the rest of the file is kept.
+  packaging/amigaos4/drawer.info    the icon for the CardTable drawer: the
+      cards standing in the standard AmigaOS 4 drawer (drawer-base.info,
+      from the Installers packages), closed and open.
 """
 import os
 import struct
@@ -41,6 +44,26 @@ def argb_chunk(img):
     packed = zlib.compress(raw, 9)
     body = struct.pack(">IIH", 1, len(packed) - 1, 0) + packed
     return b"ARGB" + struct.pack(">I", len(body)) + body + (b"\0" if len(body) & 1 else b"")
+
+
+def amiga_icon_pictures(path):
+    """The ARGB pictures (normal, selected) of an OS4 icon file, as RGBA."""
+    b = open(path, "rb").read()
+    form = b.find(b"FORM")
+    p, end = form + 12, form + 8 + struct.unpack(">I", b[form + 4:form + 8])[0]
+    w = h = 0
+    pics = []
+    while p < end:
+        cid = b[p:p + 4]
+        size = struct.unpack(">I", b[p + 4:p + 8])[0]
+        data = b[p + 8:p + 8 + size]
+        if cid == b"FACE":
+            w, h = data[0] + 1, data[1] + 1
+        elif cid == b"ARGB":
+            a, r, g, bl = Image.frombytes("RGBA", (w, h), zlib.decompress(data[10:])).split()
+            pics.append(Image.merge("RGBA", (r, g, bl, a)))
+        p += 8 + size + (size & 1)
+    return pics
 
 
 def patch_amiga_icon(path, normal, selected):
@@ -77,6 +100,16 @@ def main():
     imgs[-1].save(os.path.join(pkg, "linux", "cardtable.png"))
     normal = scaled(64)
     patch_amiga_icon(os.path.join(pkg, "amigaos4", "CardTable.info"), normal, selected_version(normal))
+
+    # The drawer: the cards standing in the standard drawer, its handle clear.
+    base = os.path.join(os.path.dirname(os.path.abspath(__file__)), "drawer-base.info")
+    drawer = os.path.join(pkg, "amigaos4", "drawer.info")
+    open(drawer, "wb").write(open(base, "rb").read())
+    cards = scaled(40)
+    pics = amiga_icon_pictures(drawer)
+    for pic in pics:
+        pic.alpha_composite(cards, (12, 0))
+    patch_amiga_icon(drawer, pics[0], pics[1])
     print("wrote the icon for Windows, Linux and AmigaOS 4")
 
 
