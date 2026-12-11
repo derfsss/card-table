@@ -77,9 +77,23 @@ void r500Tests() {
         CHECK(m->apply(meld(0, {"AC", "2C", "3C"}, {1, 2, 3})));
         CHECK(m->apply(meld(0, {"KS", "KD", "KC"}, {13, 13, 13})));
         CHECK(m->apply(meld(0, {"QH", "Jo", "AH"}, {12, 13, 14})));
+        // On the table: whose each meld is, what a joker in a run stands for;
+        // in the log, the melds in words.
+        {
+            bool owner = false, joker = false;
+            for (const Zone& z : m->scene(1, {}).zones) {
+                owner = owner || z.label == "A";
+                joker = joker || z.label == "A, joker as King";
+            }
+            CHECK(owner && joker);
+            CHECK(m->log().back().text == "A melds the Queen to Ace of Hearts (a joker as the King).");
+        }
         CHECK(m->apply({kDiscard, 0, {C("4D")}}));
         CHECK(rummy::rummy500TestScore(*m, 0) == 102);
         CHECK(rummy::rummy500TestScore(*m, 1) == -42);
+        CHECK(m->pauseText().find("A: melded 102, in hand 0: +102  (total 102)") != std::string::npos);
+        CHECK(m->pauseText().find("B: melded 0, in hand -42: -42  (total -42)") != std::string::npos);
+        CHECK(m->resultScore(1) == "-42 points");
     }
     // Going out by melding the last card (allowed by default), and laying off
     // on the table: seat 0 melds everything but the 4D... then lays the 4D off?

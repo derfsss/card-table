@@ -99,7 +99,9 @@ standard rules** puts them all back to the defaults below.
   and click a meld on the table.
 - **Discarding:** click a card and press **Discard**, or drop a single
   selected card on the discard pile.
-- Each card on the table counts for the player who laid it down.
+- Each card on the table counts for the player who laid it down. The names
+  over a meld say who laid its cards (and what a joker in a run stands
+  for); your own cards there have a gold edge.
 
 ## Computer players
 

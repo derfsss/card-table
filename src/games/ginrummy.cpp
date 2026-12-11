@@ -143,6 +143,10 @@ public:
         const auto st = standings();
         return seatName(st[0]) + " wins, " + std::to_string(score(st[0])) + " to " + std::to_string(score(st[1])) + "!";
     }
+    std::string resultScore(int s) const override { return countOf(score(s), "point"); }
+
+    // The end-of-hand box shows both hands as cards.
+    bool cardSummaries() const override { return true; }
 
     // ---- Tutorial -----------------------------------------------------------
 
@@ -374,7 +378,13 @@ public:
             break;
         case kDiscardPhase:
             if (myTurn) {
-                sc.prompt = "Choose a card, then Discard or Knock.";
+                // Name the card just drawn from the stock (the last one in the
+                // hand), shown to its owner only: it is sorted in with the rest.
+                const auto& h = hands_[static_cast<size_t>(me)];
+                if (takenCard_ == kNoCard && !h.empty())
+                    sc.prompt = "You drew the " + cardName(h.back()) + ". Choose a card, then Discard or Knock.";
+                else
+                    sc.prompt = "Choose a card, then Discard or Knock.";
                 bool canKnock = false, gin = false;
                 if (chosen.size() == 1) {
                     const Action k{kKnock, me, {chosen[0]}};
@@ -407,7 +417,11 @@ public:
         sc.sidebar.push_back("Hand " + std::to_string(handNo_) + "   (game to " + std::to_string(target()) + ")");
         sc.sidebar.push_back("Knock with " + std::to_string(knockLimit()) + " or less" +
                              (oklahoma() && suitOf(upcard_) == kSpades ? "  (spades: double)" : ""));
-        if (seated) sc.sidebar.push_back("Your deadwood: " + std::to_string(deadwood(hands_[static_cast<size_t>(me)])));
+        // After a knock the knocker's hand is on the table: their deadwood is
+        // the knock's (also on the table kept behind the end-of-hand box).
+        if (seated)
+            sc.sidebar.push_back("Your deadwood: " + std::to_string(me == knocker_ ? knockDeadValue_
+                                                                                   : deadwood(hands_[static_cast<size_t>(me)])));
         sc.sidebar.push_back("");
         for (int s : standings())
             sc.sidebar.push_back(seatName(s) + ": " + std::to_string(score(s)) + "   (hands won " +
@@ -509,7 +523,7 @@ protected:
             declined_ = false;
             phase_ = kDiscardPhase;
             say(seatName(a.seat) + " draws from the stock.");
-            say("You drew the " + cardName(c) + ".", a.seat);
+            say("Drawn: the " + cardName(c) + ".", a.seat); // only the player sees which card
             return;
         }
         case kDiscard: {
@@ -565,7 +579,7 @@ protected:
             meld.insert(meld.end(), cs.begin(), cs.end());
             meld = rummy::meldOrder(meld);
             laidOff_.insert(laidOff_.end(), cs.begin(), cs.end());
-            say(seatName(a.seat) + " lays off " + rummy::listCards(cs) + ".");
+            say(seatName(a.seat) + " lays off the " + rummy::listCards(cs) + ".");
             return;
         }
         case kLayoffDone: endHand(); return;
@@ -630,10 +644,13 @@ private:
     }
 
     static std::string meldList(const std::vector<std::vector<Card>>& ms) {
+        // In words: "four Aces; the 2 to 5 of Clubs".
         std::string s;
         for (size_t i = 0; i < ms.size(); ++i) {
-            if (i) s += ", ";
-            for (size_t j = 0; j < ms[i].size(); ++j) s += (j ? "-" : "") + shortName(ms[i][j]);
+            const bool run = rummy::isRun(ms[i]);
+            std::vector<int> as;
+            for (Card c : ms[i]) as.push_back(run ? lowRank(c) : rankOf(c));
+            s += (i ? "; " : "") + rummy::meldWords(ms[i], run, as);
         }
         return s;
     }
@@ -677,20 +694,22 @@ private:
         const Arrangement def = arrange(hands_[static_cast<size_t>(d)]);
         const int dw = def.value;
         int winner = k, pts = 0;
-        std::ostringstream sum;
-        sum << "End of hand " << handNo_ << "\n\n";
-        sum << seatName(k) << (bigGin_ ? " went Big Gin" : gin_ ? " went Gin" : " knocked with " + std::to_string(knockDeadValue_) + " deadwood")
-            << ". " << seatName(d) << " has " << dw << " deadwood";
-        if (!laidOff_.empty()) sum << " after laying off " << laidOff_.size() << (laidOff_.size() == 1 ? " card" : " cards");
-        sum << ".\n";
-        auto shorts = [](const std::vector<Card>& cs) {
-            std::string t;
-            for (Card c : cs) t += (t.empty() ? "" : " ") + shortName(c);
-            return t;
+        std::ostringstream head, sum;
+        head << "End of hand " << handNo_ << "\n\n";
+        head << seatName(k) << (bigGin_ ? " went Big Gin" : gin_ ? " went Gin" : " knocked with " + std::to_string(knockDeadValue_) + " deadwood")
+             << ". " << seatName(d) << " has " << dw << " deadwood";
+        if (!laidOff_.empty()) head << " after laying off " << countOf(static_cast<long long>(laidOff_.size()), "card");
+        head << ". Sets and runs have a gold edge; the rest is deadwood.";
+        // Both hands as cards: sets and runs lit, then the deadwood.
+        auto flat = [](const std::vector<std::vector<Card>>& ms) {
+            std::vector<Card> v;
+            for (const auto& m : ms) v.insert(v.end(), m.begin(), m.end());
+            return v;
         };
-        sum << seatName(k) << ": " << meldList(melds_) << (knockDead_.empty() ? "" : "   deadwood " + shorts(knockDead_)) << "\n";
-        sum << seatName(d) << ": " << (def.melds.empty() ? std::string("no melds") : meldList(def.melds))
-            << (def.deadwood.empty() ? "" : "   deadwood " + shorts(def.deadwood)) << "\n";
+        std::vector<PauseRow> rows(2);
+        rows[0] = {seatName(k), flat(melds_), knockDead_,
+                   bigGin_ ? "Big Gin" : gin_ ? "Gin" : "deadwood " + std::to_string(knockDeadValue_)};
+        rows[1] = {seatName(d), flat(def.melds), def.deadwood, "deadwood " + std::to_string(dw)};
         if (bigGin_) {
             pts = 31 + dw;
             sum << seatName(k) << " scores 31 for Big Gin + " << dw << " = " << pts;
@@ -711,6 +730,7 @@ private:
             sum << ", doubled for spades: " << pts;
         }
         sum << ".\n\n";
+        rows[winner == k ? 0 : 1].win = true;
         say(seatName(winner) + " scores " + std::to_string(pts) + ".");
         scores_[static_cast<size_t>(winner)] += pts;
         ++boxes_[static_cast<size_t>(winner)];
@@ -729,10 +749,10 @@ private:
                 << " for each hand won: " << seatName(winner) << " " << total << ", " << seatName(loser) << " "
                 << lossTotal << ". " << seatName(winner) << " wins by " << total - lossTotal << ".";
             say(resultText());
-            pause(sum.str());
+            pause(head.str(), rows, sum.str());
             return;
         }
-        pause(sum.str());
+        pause(head.str(), rows, sum.str());
         startHand(nullptr);
     }
 

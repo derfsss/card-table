@@ -196,23 +196,34 @@ Arrangement bestArrangement(const std::vector<Card>& hand, ValueFn value, bool a
     return a;
 }
 
-float meldWidth(int n, float scale, bool pile) {
+float meldWidth(int n, float scale, bool pile, float step) {
     const float cw = kCardW * scale;
     if (pile || n <= 1) return cw;
-    return cw + cw * kMeldStep * static_cast<float>(n - 1);
+    return cw + cw * step * static_cast<float>(n - 1);
 }
 
 float packMelds(const std::vector<int>& counts, const std::vector<bool>& pile, float x, float y, float w, float h,
-                std::vector<Placed>& out, float maxScale, float minScale, float labelH) {
+                std::vector<Placed>& out, float maxScale, float minScale, float labelH, const PackStyle& style) {
     for (float sc = maxScale; ; sc -= 0.05f) {
         const bool last = sc - 0.05f < minScale - 0.001f;
         out.clear();
-        const float gapX = 10, gapY = 8, ch = kCardH * sc;
+        const float gapX = 10, gapY = 8, ch = kCardH * sc, groupGap = 34;
         float cx = x, cy = y + labelH;
         bool fits = true;
+        size_t rowStart = 0;
+        auto centreRow = [&](size_t end) {
+            if (!style.centre || end <= rowStart) return;
+            const float right = out[end - 1].x + out[end - 1].w;
+            const float shift = std::max(0.0f, (x + w - right) / 2);
+            for (size_t k = rowStart; k < end; ++k) out[k].x += shift;
+        };
         for (size_t i = 0; i < counts.size(); ++i) {
-            const float mw = std::min(w, meldWidth(counts[i], sc, i < pile.size() && pile[i]));
+            const float mw = std::min(w, meldWidth(counts[i], sc, i < pile.size() && pile[i], style.step));
+            const bool group = i < style.group.size() && style.group[i] && cx > x;
+            if (group) cx += groupGap - gapX;
             if (cx > x && cx + mw > x + w) {
+                centreRow(i);
+                rowStart = i;
                 cx = x;
                 cy += ch + gapY + labelH;
             }
@@ -220,6 +231,7 @@ float packMelds(const std::vector<int>& counts, const std::vector<bool>& pile, f
             out.push_back({cx, cy, mw});
             cx += mw + gapX;
         }
+        centreRow(out.size());
         if (fits || last) return sc;
     }
 }
@@ -251,6 +263,47 @@ std::vector<Card> sortedByRank(const std::vector<Card>& hand, bool aceHigh) {
 std::string listCards(const std::vector<Card>& cs) {
     std::string s;
     for (size_t i = 0; i < cs.size(); ++i) s += (i ? (i + 1 == cs.size() ? " and " : ", ") : "") + cardName(cs[i]);
+    return s;
+}
+
+std::string numberWord(int n) {
+    static const char* const w[] = {"no",  "one", "two",   "three", "four",   "five",  "six",
+                                    "seven", "eight", "nine", "ten", "eleven", "twelve"};
+    return n >= 0 && n <= 12 ? w[n] : std::to_string(n);
+}
+
+std::string placeName(int place) { return rankName(place); }
+
+std::string meldWords(const std::vector<Card>& cards, bool run, const std::vector<int>& as) {
+    int jokers = 0, suit = -1, rank = 0;
+    for (size_t i = 0; i < cards.size(); ++i) {
+        if (isJoker(cards[i])) {
+            ++jokers;
+        } else {
+            if (suit < 0) suit = suitOf(cards[i]);
+            if (!rank) rank = rankOf(cards[i]);
+        }
+    }
+    if (!run) {
+        if (!as.empty()) rank = as[0] == 1 ? kAce : as[0];
+        std::string s = numberWord(static_cast<int>(cards.size())) + " " + placeName(rank) + "s";
+        if (jokers == 1) s += ", one a joker";
+        else if (jokers > 1) s += ", " + numberWord(jokers) + " of them jokers";
+        return s;
+    }
+    if (as.size() != cards.size() || as.empty()) return listCards(cards);
+    const int lo = *std::min_element(as.begin(), as.end()), hi = *std::max_element(as.begin(), as.end());
+    std::string s = "the " + placeName(lo) + " to " + placeName(hi) + " of " + suitName(suit);
+    if (jokers) {
+        std::vector<int> stands;
+        for (size_t i = 0; i < cards.size(); ++i)
+            if (isJoker(cards[i])) stands.push_back(as[i]);
+        std::sort(stands.begin(), stands.end());
+        s += jokers == 1 ? " (a joker as the " : " (jokers as the ";
+        for (size_t i = 0; i < stands.size(); ++i)
+            s += (i ? (i + 1 == stands.size() ? " and " : ", ") : "") + placeName(stands[i]);
+        s += ")";
+    }
     return s;
 }
 

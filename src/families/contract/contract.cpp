@@ -111,10 +111,11 @@ bool parseMeld(const std::vector<int>& args, size_t& at, Meld& m) {
     return true;
 }
 
+// A meld in words for the log: "three Kings", "the 3 to 6 of Clubs (a joker as the 5)".
 std::string meldText(const Meld& m) {
-    std::string s;
-    for (size_t i = 0; i < m.cards.size(); ++i) s += (i ? " " : "") + shortName(m.cards[i]);
-    return s;
+    std::vector<int> as;
+    for (size_t i = 0; i < m.cards.size(); ++i) as.push_back(m.run ? m.start + static_cast<int>(i) : m.start);
+    return rummy::meldWords(m.cards, m.run, as);
 }
 
 const char* const kNumWords[] = {"no", "one", "two", "three", "four", "five", "six"};
@@ -506,12 +507,16 @@ public:
         startDeal(test, false);
     }
 
-    // A copy of the game state. The log and the action list are left out: a
-    // game of nine deals has thousands of lines, and copying them for every
-    // computer move (hiddenCopy) was most of the time spent. Nothing reads
-    // a copy's past (TableScreen::describe reads only the lines it adds).
+    // A copy of the game state. The action list and all but the newest lines
+    // of the log are left out: a game of nine deals has thousands of lines,
+    // and copying them for every computer move (hiddenCopy) was most of the
+    // time spent. The newest lines are kept for the table shown behind the
+    // end-of-deal box (a copy), whose log panel shows them; nothing else
+    // reads a copy's past (TableScreen::describe reads only the lines it adds).
     std::unique_ptr<Match> clone() const override { return std::make_unique<ContractMatch>(*this, 0); }
     ContractMatch(const ContractMatch& o, int) : Match(o.setup_) { copyFrom(o); }
+
+    std::string resultScore(int s) const override { return countOf(score(s), "point"); }
 
     int score(int s) const { return scores_[static_cast<size_t>(s)]; }
     bool isDown(int s) const { return down_[static_cast<size_t>(s)]; }
@@ -610,7 +615,7 @@ public:
 
     std::string resultText() const override {
         const auto st = standings();
-        return seatName(st[0]) + " wins with " + std::to_string(score(st[0])) + " penalty points!";
+        return seatName(st[0]) + " wins with the fewest penalty points (" + std::to_string(score(st[0])) + ").";
     }
 
     // ---- Tutorial ---------------------------------------------------------------
@@ -727,9 +732,11 @@ public:
         for (int s = 0; s < n; ++s) {
             counts[static_cast<size_t>(s)] = handSize(s);
             std::string l = std::to_string(score(s)) + " pts";
-            if (isDown(s)) l += "  down";
+            if (isDown(s)) l += "  melded";
+            // Used of the limit, as the sidebar says ("calls used: 1 of 3").
             if (buysUsed_[static_cast<size_t>(s)] > 0)
-                l += "  " + r_.buys + " " + std::to_string(buysUsed_[static_cast<size_t>(s)]);
+                l += "  " + r_.buys + " " + std::to_string(buysUsed_[static_cast<size_t>(s)]) + "/" +
+                     std::to_string(r_.buyLimit);
             if (s == dealer_) l += "  (dealer)";
             line2[static_cast<size_t>(s)] = l;
         }
@@ -780,17 +787,27 @@ public:
                 for (size_t i = 0; i < table_.size(); ++i)
                     if (table_[i].owner == s) order.push_back(static_cast<int>(i));
             std::vector<int> cnt;
-            for (int i : order) cnt.push_back(static_cast<int>(table_[static_cast<size_t>(i)].cards.size()));
+            rummy::PackStyle style;
+            for (size_t k = 0; k < order.size(); ++k) {
+                cnt.push_back(static_cast<int>(table_[static_cast<size_t>(order[k])].cards.size()));
+                // A wider gap where the next player's melds begin.
+                style.group.push_back(k > 0 && table_[static_cast<size_t>(order[k])].owner !=
+                                                   table_[static_cast<size_t>(order[k - 1])].owner);
+            }
             std::vector<rummy::Placed> at;
-            const float scale = rummy::packMelds(cnt, {}, 264, 268, 1035 - 264, 500 - 268, at, 0.6f, 0.3f, 14);
+            const float scale = rummy::packMelds(cnt, {}, 264, 268, 1035 - 264, 500 - 268, at, 0.6f, 0.3f, 14, style);
             int lastOwner = -1;
             for (size_t k = 0; k < order.size(); ++k) {
                 const Meld& m = table_[static_cast<size_t>(order[k])];
                 Zone z = rummy::meldZone(kZMeld + order[k], m.cards, at[k], scale);
                 z.target = true;
-                if (m.owner != lastOwner) z.label = seatName(m.owner);
+                // Each player's first meld is labelled, and so is the first
+                // meld of a row that continues the same player's melds.
+                if (m.owner != lastOwner || (k > 0 && at[k].y != at[k - 1].y)) z.label = seatName(m.owner);
                 lastOwner = m.owner;
-                if (order[k] == lastMeld_)
+                // The meld changed last (not while a discard may be bought:
+                // then only the discard is lit).
+                if (order[k] == lastMeld_ && phase_ != kBuyPhase)
                     for (SceneCard& c : z.cards) c.glow = true;
                 sc.zones.push_back(z);
             }
@@ -821,8 +838,19 @@ public:
                                         : "Draw: click the stock.";
         } else {
             if (!isDown(viewer)) {
-                sc.prompt = "Contract: " + contractText(dealNo_) + ". Go down if you can, then discard.";
                 const bool ok = chosen.empty() ? autoGoDown(viewer).has_value() : goDownFrom(viewer, chosen).has_value();
+                // Why the buttons are greyed, and what to select.
+                if (ok && chosen.empty())
+                    sc.prompt = "You can go down: press Go down (or select the cards first), then discard.";
+                else if (ok)
+                    sc.prompt = "Press Go down to lay down the selected cards, then discard.";
+                else if (chosen.empty())
+                    sc.prompt = "You can't make the contract (" + contractText(dealNo_) +
+                                ") yet: select one card, then Discard.";
+                else if (chosen.size() == 1)
+                    sc.prompt = "Press Discard, or select all the cards for the contract, then Go down.";
+                else
+                    sc.prompt = "Select the cards for the contract, then Go down (or one card to Discard).";
                 sc.buttons.push_back({kBtnGoDown, "Go down", ok});
             } else {
                 sc.prompt = "Add cards to melds (select one, click a meld)" +
@@ -838,12 +866,16 @@ public:
         sc.sidebar.push_back("Deal " + std::to_string(dealNo_ + 1) + " of " + std::to_string(r_.deals.size()) + ": " +
                              std::to_string(c.deal) + " cards");
         sc.sidebar.push_back("Contract: " + contractText(dealNo_));
-        // Only the first rule note (what a meld is): all of them made the
-        // sidebar cover the left-hand player. The rest are on the rules page.
-        if (!r_.notes.empty() && seats() <= 6) sc.sidebar.push_back(r_.notes.front());
+        // What a meld is (the first note, or the meld note for this
+        // contract's kinds): all of them made the sidebar cover the
+        // left-hand player. The rest are on the rules page.
+        if (r_.meldNotes.size() == 3)
+            sc.sidebar.push_back(r_.meldNotes[c.runs == 0 ? 0 : c.sets == 0 ? 1 : 2]);
+        else if (!r_.notes.empty())
+            sc.sidebar.push_back(r_.notes.front());
         if (seated)
-            sc.sidebar.push_back("Your " + r_.buys + " left: " + std::to_string(buysLeft(viewer)) + " of " +
-                                 std::to_string(r_.buyLimit));
+            sc.sidebar.push_back("Your " + r_.buys + " used: " + std::to_string(buysUsed_[static_cast<size_t>(viewer)]) +
+                                 " of " + std::to_string(r_.buyLimit));
         // The scores, best first; with more than six players the name plates
         // carry them, and the list would run into the left-hand seats.
         if (seats() <= 6) {
@@ -977,7 +1009,7 @@ protected:
                 removeCards(hand, m.cards);
                 for (Card c : m.cards) removeCards(known, {c});
                 table_.push_back(m);
-                what += (what.empty() ? "" : ", ") + meldText(m);
+                what += (what.empty() ? "" : "; ") + meldText(m);
             }
             down_[static_cast<size_t>(a.seat)] = true;
             downThisTurn_ = true;
@@ -1013,8 +1045,10 @@ protected:
                 --m.start;
             }
             lastMeld_ = mi;
-            say(seatName(a.seat) + " adds the " + cardName(c) + " to " + seatName(m.owner) + "'s " +
-                (m.run ? r_.run : r_.set) + ".");
+            say(seatName(a.seat) + " adds " +
+                (isJoker(c) ? (m.run ? "a joker (as the " + rummy::placeName(a.args[2]) + ")" : std::string("a joker"))
+                            : "the " + cardName(c)) +
+                " to " + whose(a.seat, m.owner) + " " + (m.run ? r_.run : r_.set) + ".");
             if (hand.empty()) goesOut(a.seat);
             return;
         }
@@ -1034,7 +1068,7 @@ protected:
             }
             lastMeld_ = mi;
             say(seatName(a.seat) + " puts the " + cardName(c) + " in place of a joker, which moves to the end of " +
-                seatName(m.owner) + "'s " + r_.run + ".");
+                whose(a.seat, m.owner) + " " + r_.run + ".");
             if (hand.empty()) goesOut(a.seat);
             return;
         }
@@ -1074,6 +1108,8 @@ protected:
 
 private:
     void copyFrom(const ContractMatch& o) {
+        constexpr size_t kLogTail = 60; // more than the log panel shows
+        log_.assign(o.log_.size() > kLogTail ? o.log_.end() - kLogTail : o.log_.begin(), o.log_.end());
         rng_ = o.rng_;
         pauseId_ = o.pauseId_;
         pauseText_ = o.pauseText_;
@@ -1124,6 +1160,9 @@ private:
     mutable DownCache autoCache_, selCache_, meldCache_;
 
     // ---- Helpers ------------------------------------------------------------------
+
+    // "Esme's", or "their own" when the player adds to their own meld.
+    std::string whose(int actor, int owner) const { return actor == owner ? "their own" : seatName(owner) + "'s"; }
 
     static std::string capital(std::string s) {
         if (!s.empty() && s[0] >= 'a' && s[0] <= 'z') s[0] = static_cast<char>(s[0] - 'a' + 'A');
@@ -1450,7 +1489,8 @@ private:
         const Card c = stock_.back();
         stock_.pop_back();
         hands_[static_cast<size_t>(seat)].push_back(c);
-        say((quiet ? "You took the " : "You drew the ") + cardName(c) + ".", seat);
+        // Only the player sees which card (after "Esme draws from the stock.").
+        say((quiet ? "Also taken: the " : "Drawn: the ") + cardName(c) + ".", seat);
         return true;
     }
 
@@ -1489,13 +1529,16 @@ private:
         sum << "End of deal " << dealNo_ + 1 << " (" << contractText(dealNo_) << "): "
             << (out >= 0 ? seatName(out) + " went out." : std::string("the stock ran out.")) << "\n";
         if (bent) sum << seatName(out) << " went down and out in one turn: penalties are doubled.\n";
-        sum << "\n";
+        sum << "Cards left in hand are penalty points.\n\n";
         for (int s = 0; s < n; ++s) {
+            const auto& hand = hands_[static_cast<size_t>(s)];
             int pts = 0;
-            for (Card c : hands_[static_cast<size_t>(s)]) pts += value(c);
+            for (Card c : hand) pts += value(c);
             if (bent) pts *= 2;
             scores_[static_cast<size_t>(s)] += pts;
-            sum << seatName(s) << ":  +" << pts << "   total " << score(s) << "\n";
+            sum << seatName(s) << ": "
+                << (s == out ? std::string("went out") : countOf(static_cast<long long>(hand.size()), "card") + " left")
+                << ", +" << pts << "  (total " << score(s) << ")\n";
         }
         say("Deal " + std::to_string(dealNo_ + 1) + " is over.");
         if (dealNo_ + 1 >= static_cast<int>(r_.deals.size())) {

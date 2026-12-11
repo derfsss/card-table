@@ -59,6 +59,9 @@ contract::Rules kalookiRules(const Setup& s) {
     r.notes = {"Three: 3+ of a rank, 2+ real cards", "Four: 4+ in a suit, no jokers side by side",
                r.highEndFirst ? "Fours grow upwards to the ace first" : "Fours grow at either end",
                "Jokers may not be discarded"};
+    // The sidebar's line for each deal's contract: a four is a run.
+    r.meldNotes = {"Three: 3+ of a rank, 2+ real cards", "Four: 4+ in a row in one suit",
+                   "Three: 3+ of a rank; four: 4+ in a row, one suit"};
     r.valuesText = "Penalties: jokers 50, black aces 15, red aces 1, tens and pictures 10, the rest face value.";
     return r;
 }

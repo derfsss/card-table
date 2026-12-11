@@ -158,8 +158,10 @@ standard rules** puts them all back to the defaults below.
   selected cards to it.
 - **Discarding:** click a card and press **Discard**, or drop a single
   selected card on the discard pile.
-- Red threes are laid out and replaced for you. A frozen pile has a gold
-  edge; a finished canasta is shown as a squared pile of seven.
+- Red threes are laid out and replaced for you, labelled "Red 3s" at the
+  end of the side's meld row. A frozen pile has a gold edge; a finished
+  canasta is shown as a squared pile of seven with a card of its rank on top,
+  with a gold edge if it is natural.
 
 ## Computer players
 

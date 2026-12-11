@@ -49,9 +49,19 @@ struct Placed {
     float x = 0, y = 0, w = 0;
 };
 constexpr float kMeldStep = 0.42f; // a fanned meld card shows this much of its width
-float meldWidth(int n, float scale, bool pile = false);
+constexpr float kWideStep = 0.62f; // the most a fan spreads (Lay::Fan)
+float meldWidth(int n, float scale, bool pile = false, float step = kMeldStep);
+// More: `step` (how much of each card shows), `centre` (each row centred in
+// the rectangle), `group` (a wider gap before box i when group[i], unless it
+// starts a row: another player's melds).
+struct PackStyle {
+    float step = kMeldStep;
+    bool centre = false;
+    std::vector<bool> group;
+};
 float packMelds(const std::vector<int>& counts, const std::vector<bool>& pile, float x, float y, float w, float h,
-                std::vector<Placed>& out, float maxScale = 0.6f, float minScale = 0.3f, float labelH = 0);
+                std::vector<Placed>& out, float maxScale = 0.6f, float minScale = 0.3f, float labelH = 0,
+                const PackStyle& style = {});
 // A fanned meld zone at a placed position.
 Zone meldZone(int id, const std::vector<Card>& cards, const Placed& p, float scale);
 
@@ -59,6 +69,16 @@ Zone meldZone(int id, const std::vector<Card>& cards, const Placed& p, float sca
 std::vector<Card> sortedByRank(const std::vector<Card>& hand, bool aceHigh = true);
 
 std::string listCards(const std::vector<Card>& cs);
+
+// Words for the log and the end-of-hand box.
+std::string numberWord(int n); // "three"; 13 and up as digits
+// A place in a run (1 or 14 the ace) or a rank: "Ace", "7", "Queen".
+std::string placeName(int place);
+// A meld in words. `as` is the rank each card stands for (a run: its place,
+// the ace 1 or 14; a set: the set's rank), in the meld's order:
+// "three Kings", "four 8s, one a joker", "the 3 to 6 of Clubs",
+// "the 3 to 6 of Clubs (a joker as the 5)".
+std::string meldWords(const std::vector<Card>& cards, bool run, const std::vector<int>& as);
 
 // ---- Test hooks --------------------------------------------------------------
 // A position to start a game from (tests): the first hand uses these cards
