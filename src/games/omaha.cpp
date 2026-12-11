@@ -255,7 +255,7 @@ protected:
     int showdownValue(int s) const override { return bestOmaha(at(holes_, s), board_); }
     bool omahaRule() const override { return true; }
     std::string showdownKey() const override {
-        return "Lit: the five cards that play, always two of the player's own first, then three from the board.";
+        return "Gold edge: the five cards that play, always two of the player's own first, then three from the board.";
     }
     std::string nextHandNote() const override {
         if (risingEvery() && (handNo_ - 1) % risingEvery() == 0 && handNo_ > 1)

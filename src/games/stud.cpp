@@ -264,7 +264,7 @@ protected:
         shared.insert(shared.end(), board_.begin(), board_.end());
     }
     std::string showdownKey() const override {
-        return "Lit: the five cards that play, face-down ones first, then face-up; (2+3) means two down and "
+        return "Gold edge: the five cards that play, face-down ones first, then face-up; (2+3) means two down and "
                "three up.";
     }
     bool showdownCounts() const override { return true; }

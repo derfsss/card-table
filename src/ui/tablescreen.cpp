@@ -536,7 +536,10 @@ int TableScreen::drawPause(double dt) {
             drawCard(g, c, true, x, y, cw, ch);
             x += cw + space;
         }
-        g.text(asciiText(r.text), rx + nameW + static_cast<float>(most) * (cw + space) + gap + 12, ty, tc, Font::Normal);
+        // The row's text up to the box's edge (names shortened first).
+        const float textX = rx + nameW + static_cast<float>(most) * (cw + space) + gap + 12;
+        Font rf = Font::Normal;
+        g.text(fitNames(asciiText(r.text), bx + bw - pad / 2 - textX, rf, true), textX, ty, tc, rf);
         y += rowH;
     }
     y += 10;

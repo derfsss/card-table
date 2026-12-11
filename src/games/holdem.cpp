@@ -225,7 +225,7 @@ protected:
     void newHand() override { startHand(nullptr); }
     int showdownValue(int s) const override { return bestOf(at(holes_, s), board_); }
     std::string showdownKey() const override {
-        return "Lit: the five cards that play, the player's own first, then the board's; (2+3) means two own "
+        return "Gold edge: the five cards that play, the player's own first, then the board's; (2+3) means two own "
                "cards and three from the board.";
     }
     bool showdownCounts() const override { return true; }

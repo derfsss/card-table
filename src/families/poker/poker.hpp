@@ -99,9 +99,9 @@ public:
     std::string resultScore(int s) const override;
     PickResult pick(int viewer, std::vector<Pick>& sel, const Pick& p) const override;
     bool seatOut(int s) const override { return at(out_, s) != 0; }
-    // The big box only for a showdown (rows of cards); a hand won by folds
-    // gets the smaller text box.
-    bool cardSummaries() const override { return !pauseRows().empty(); }
+    // One box size for the whole match (the screen keeps it put): the big one,
+    // for the showdown rows.
+    bool cardSummaries() const override { return true; }
 
 protected:
     PokerMatch(const Setup& s, Betting b, int startChips);
