@@ -1,4 +1,6 @@
 // Pinochle rule checks (docs/rules/pinochle.md), worked out by hand.
+#include <algorithm>
+
 #include "cards/table.hpp"
 #include "families/partners/partners.hpp"
 #include "games/games.hpp"
@@ -181,6 +183,20 @@ void pinochleTests() {
         CHECK(m->over());
         CHECK(m->standings()[0] % 2 == 0);
         CHECK(m->resultText() == "A and C win 1810 to 0!");
+        const auto lines = m->resultLines();
+        CHECK(lines.size() == 2 && lines[0].who == "A and C" && lines[0].score == "1810 points");
+        CHECK(lines.size() == 2 && lines[1].who == "B and D" && lines[1].score == "0 points" && lines[1].place == 2);
+        // The end-of-hand box shows each seat's meld as cards.
+        CHECK(m->pauseRows().size() == 4 && m->pauseRows()[0].text == "meld 1520" && m->pauseRows()[0].lit.size() == 12);
+    }
+    // The info box: the score so far, and this hand's meld and tricks apart.
+    {
+        auto m = partners::rigPinochle(noPass, suitEach());
+        CHECK(m->apply({kBid, 0, {250}}));
+        for (int k = 1; k < 4; ++k) CHECK(m->apply({kBid, k, {0}}));
+        CHECK(m->apply({kTrump, 0, {kSpades}}));
+        const auto sb = m->scene(0, {}).sidebar;
+        CHECK(std::find(sb.begin(), sb.end(), "   0 points; this hand: meld 1560, tricks 0") != sb.end());
     }
     // A bid that fails after play, and defenders saving their meld: seat 0 bids
     // 250 and names hearts, but seat 1 holds every heart and takes every trick.

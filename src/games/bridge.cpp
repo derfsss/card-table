@@ -130,6 +130,11 @@ public:
                std::to_string(total(1 - w)) + "!";
     }
 
+    std::vector<ResultLine> resultLines() const override {
+        const int w = winningSide();
+        return resultSides({{{w, w + 2}, countOf(total(w), "point")}, {{1 - w, 3 - w}, countOf(total(1 - w), "point")}});
+    }
+
     // ---- Tutorial -----------------------------------------------------------
 
     std::vector<TutorialNote> tutorialTour(int viewer) const override {
@@ -239,7 +244,7 @@ public:
             if (s == dealer_) l += "  (dealer)";
             line2[static_cast<size_t>(s)] = l;
         }
-        addTable(sc, viewer, 4, counts, line2, {controller(turn_)});
+        addTable(sc, viewer, 4, counts, line2, waitingOn()); // nobody once the game is over
         // Who the controller is playing for: the active plate is the hand to play.
         if (phase_ == kPlaying)
             for (SeatTag& t : sc.tags) t.active = t.seat == turn_;
@@ -293,30 +298,36 @@ public:
             sc.prompt = resultText();
         }
 
-        if (chicago()) sc.sidebar.push_back("Round " + std::to_string(roundsDone_ + 1) + ", deal " + std::to_string(chicagoDeal_ + 1) + " of 4");
-        else sc.sidebar.push_back("Rubber " + std::to_string(roundsDone_ + 1) + " of " + std::to_string(length()));
-        sc.sidebar.push_back("Dealer: " + seatName(dealer_));
+        // Once over, the counts have moved on to a round that isn't played:
+        // show the last one, and the totals only.
+        const bool over = phase_ == kOver;
+        const std::string len = std::to_string(length());
+        if (over) sc.sidebar.push_back(chicago() ? "Round " + len + " of " + len + ": all deals played" : "Rubber " + len + " of " + len + ": finished");
+        else if (chicago()) sc.sidebar.push_back("Round " + std::to_string(roundsDone_ + 1) + ", deal " + std::to_string(chicagoDeal_ + 1) + " of 4");
+        else sc.sidebar.push_back("Rubber " + std::to_string(roundsDone_ + 1) + " of " + len);
         if (phase_ == kPlaying) {
+            sc.sidebar.push_back("Dealer: " + seatName(dealer_));
             sc.sidebar.push_back("Contract: " + contractText());
             sc.sidebar.push_back("   by " + seatName(declarer_) + ", needs " + std::to_string(6 + level_));
         } else if (phase_ == kBidding) {
-            std::string a = "Auction:";
-            int n = 0;
-            for (const auto& c : calls_) {
-                if (n % 6 == 0 && n) {
-                    sc.sidebar.push_back(a);
-                    a = "  ";
-                }
-                a += " " + callShort(c.second.first, c.second.second);
-                ++n;
+            // The auction by seat, the dealer first: "Hugo: 1D, 3NT".
+            if (calls_.empty()) sc.sidebar.push_back("Auction: no calls yet (" + seatName(dealer_) + " deals)");
+            else sc.sidebar.push_back("Auction, the dealer first:");
+            for (int i = 0; i < 4; ++i) {
+                const int s = (dealer_ + i) % 4;
+                std::string l;
+                for (const auto& c : calls_)
+                    if (c.first == s) l += (l.empty() ? "" : ", ") + callShort(c.second.first, c.second.second);
+                if (!l.empty()) sc.sidebar.push_back("   " + seatName(s) + ": " + l);
             }
-            sc.sidebar.push_back(n ? a : "Auction: no calls yet");
         }
-        sc.sidebar.push_back("");
+        if (phase_ != kBidding) sc.sidebar.push_back("");
         for (int t = 0; t < 2; ++t) {
             sc.sidebar.push_back(std::string(t == 0 ? "Side A: " : "Side B: ") + tricks::pairName(*this, t, t + 2) +
-                                 (vulnerable(t) ? " (vul)" : ""));
-            if (chicago())
+                                 (vulnerable(t) && !over ? " (vul)" : ""));
+            if (over)
+                sc.sidebar.push_back("   " + countOf(total(t), "point"));
+            else if (chicago())
                 sc.sidebar.push_back("   " + std::to_string(total(t)) + " points, part-score " + std::to_string(below_[t]));
             else
                 sc.sidebar.push_back("   " + std::to_string(total(t)) + " points; below " + std::to_string(below_[t]) +
@@ -455,7 +466,7 @@ private:
         return bidName(level_, strain_) + (doubled_ == 1 ? " doubled" : doubled_ == 2 ? " redoubled" : "");
     }
     static std::string callShort(int l, int k) {
-        if (l == 0) return k == kCallPass ? "Pass" : k == kCallDouble ? "X" : "XX";
+        if (l == 0) return k == kCallPass ? "Pass" : k == kCallDouble ? "Double" : "Redouble";
         return shortBid(l, k);
     }
 
@@ -633,7 +644,7 @@ private:
         int gain[2] = {0, 0};
         std::ostringstream sum;
         sum << "End of deal " << dealNo_ << "\n\n" << contractText() << " by " << seatName(declarer_)
-            << (vul ? " (vulnerable)" : "") << ": " << won_[ds] << " tricks.\n";
+            << (vul ? " (vulnerable)" : "") << ": " << countOf(won_[ds], "trick") << ".\n";
         const std::string dn = tricks::pairName(*this, ds, ds + 2), on = tricks::pairName(*this, os, os + 2);
         if (pts >= 0) {
             const int aboveP = pts - belowPts;
@@ -641,9 +652,17 @@ private:
             belowAll_[ds] += belowPts;
             above_[ds] += aboveP;
             gain[ds] += pts;
-            sum << dn << " make it: " << belowPts << " for tricks" << (aboveP ? ", " + std::to_string(aboveP) + " in bonuses" : "")
-                << ".\n";
-            note(dn + " make " + contractText() + " with " + std::to_string(won_[ds]) + " tricks.");
+            // The points above the line, part by part (as bridgeContractScore adds them).
+            const int over = won_[ds] - 6 - level_;
+            const int insult = doubled_ == 2 ? 100 : doubled_ == 1 ? 50 : 0;
+            const int slam = level_ == 6 ? (vul ? 750 : 500) : level_ == 7 ? (vul ? 1500 : 1000) : 0;
+            const int overPts = aboveP - insult - slam;
+            sum << dn << " make it: " << belowPts << " for the contract";
+            if (over > 0) sum << ", " << overPts << " for " << countOf(over, "overtrick");
+            if (insult) sum << ", " << insult << " for making it " << (doubled_ == 2 ? "redoubled" : "doubled");
+            if (slam) sum << ", " << slam << " for a " << (level_ == 7 ? "grand" : "small") << " slam";
+            sum << ".\n";
+            note(dn + " make " + contractText() + " with " + countOf(won_[ds], "trick") + ".");
         } else {
             above_[os] += -pts;
             gain[os] += -pts;

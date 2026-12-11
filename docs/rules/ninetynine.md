@@ -97,8 +97,9 @@ of a deal.
   it to lay them aside.
 - **Premiums:** press Pass, Declare (30) or Reveal (60).
 - **Playing:** click a card; cards you may not play are greyed out.
-- Everyone's bid cards lie in a column left of the table, face down unless
-  declared (your own are always face up). A revealed hand is shown face up
+- Each player's bid cards lie beside their own place (yours left of your
+  hand), face down unless declared (your own are always face up, with
+  their value). A revealed hand is shown face up
   in its player's place. Name plates show scores, tricks and known bids.
 
 ## Computer players

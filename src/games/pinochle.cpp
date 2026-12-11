@@ -138,6 +138,7 @@ public:
     }
 
     std::unique_ptr<Match> clone() const override { return std::make_unique<Pinochle>(*this); }
+    bool cardSummaries() const override { return true; } // the meld as cards in the end-of-hand box
     std::vector<int> scoreList() const { return {scores_[0], scores_[1]}; }
 
     // ---- Rules --------------------------------------------------------------
@@ -218,8 +219,19 @@ public:
     }
     std::string resultText() const override {
         const int w = winningSide();
+        // Both past the target: the side that bid the last hand wins, whatever the scores.
+        const bool both = scores_[0] >= target() && scores_[1] >= target();
         return tricks::pairName(*this, w, w + 2) + " win " + std::to_string(scores_[w]) + " to " +
-               std::to_string(scores_[1 - w]) + "!";
+               std::to_string(scores_[1 - w]) +
+               (both ? ": both sides passed " + std::to_string(target()) + ", and the bidders win!" : "!");
+    }
+
+    std::vector<ResultLine> resultLines() const override {
+        const int w = winningSide();
+        auto out = resultSides({{{w, w + 2}, countOf(scores_[w], "point")}, {{1 - w, 3 - w}, countOf(scores_[1 - w], "point")}});
+        // The game never ends level unless both passed the target, and then the bidders win.
+        if (out.size() == 2) out[1].place = 2;
+        return out;
     }
 
     // ---- Tutorial -----------------------------------------------------------
@@ -452,9 +464,11 @@ public:
         sc.sidebar.push_back("");
         for (int t = 0; t < 2; ++t) {
             sc.sidebar.push_back(std::string(t == 0 ? "Side A: " : "Side B: ") + tricks::pairName(*this, t, t + 2));
-            sc.sidebar.push_back("   " + std::to_string(scores_[t]) + " points");
-            if (melded_)
-                sc.sidebar.push_back("   meld " + std::to_string(sideMeld(t)) + ", tricks " + std::to_string(points_[t]));
+            // The score so far, then what this hand adds when it is scored.
+            std::string l = "   " + countOf(scores_[t], "point");
+            if (scored_) l += " (last hand " + std::string(lastGain_[t] >= 0 ? "+" : "") + std::to_string(lastGain_[t]) + ")";
+            else if (melded_) l += "; this hand: meld " + std::to_string(sideMeld(t)) + ", tricks " + std::to_string(points_[t]);
+            sc.sidebar.push_back(l);
         }
         return sc;
     }
@@ -622,6 +636,7 @@ private:
     int highBid_ = 0, highBidder_ = -1, declarer_ = -1, trump_ = -1;
     int dealer_ = 0, handNo_ = 0, tricksDone_ = 0, lastDeclSide_ = -1;
     bool melded_ = false;
+    bool scored_ = false; // the screen only: this hand is in scores_ already
     Meld meld_[4];
     std::array<unsigned char, 52> playedN_{};
     // known_[viewer][holder][card]: copies `viewer` knows are in `holder`'s hand.
@@ -735,6 +750,7 @@ private:
         highBidder_ = declarer_ = trump_ = -1;
         tricksDone_ = 0;
         melded_ = false;
+        scored_ = false;
         phase_ = kBidding;
         turn_ = (dealer_ + 1) % 4;
         note("Hand " + std::to_string(handNo_) + ": " + seatName(dealer_) + " deals.");
@@ -819,9 +835,19 @@ private:
         ++handsDone_;
         const int dt = declarer_ % 2, ot = 1 - dt;
         int gain[2] = {0, 0};
+        // The box: this heading, everyone's meld as cards, then the scoring.
+        const std::string head = "End of hand " + std::to_string(handNo_) + ": " + seatName(declarer_) + " bid " +
+                                 std::to_string(highBid_) + " with " + suitWord(trump_) + " as trumps.";
+        std::vector<PauseRow> rows;
+        if (melded_)
+            for (int s = 0; s < 4; ++s) {
+                PauseRow r;
+                r.name = seatName(s);
+                r.lit = meld_[s].cards;
+                r.text = meld_[s].points ? "meld " + std::to_string(meld_[s].points) : "no meld";
+                rows.push_back(r);
+            }
         std::ostringstream sum;
-        sum << "End of hand " << handNo_ << "\n\n"
-            << seatName(declarer_) << " bid " << highBid_ << " with " << suitWord(trump_) << " as trumps.\n";
         const std::string dn = tricks::pairName(*this, dt, dt + 2), on = tricks::pairName(*this, ot, ot + 2);
         if (conceded) {
             gain[dt] = -highBid_;
@@ -853,6 +879,7 @@ private:
             note(tricks::pairName(*this, t, t + 2) + (gain[t] >= 0 ? " score +" : " score ") + std::to_string(gain[t]) + ".");
         }
         lastDeclSide_ = dt;
+        scored_ = true;
         sum << "\nScore: " << tricks::pairName(*this, 0, 2) << " " << scores_[0] << ", " << tricks::pairName(*this, 1, 3)
             << " " << scores_[1] << ".";
         const bool done = scores_[0] >= target() || scores_[1] >= target();
@@ -860,11 +887,18 @@ private:
             phase_ = kOver;
             sum << "\n\n" << resultText();
             note(resultText());
-            notePause(sum.str());
+            showPause(head, rows, sum.str());
             return;
         }
-        notePause(sum.str());
+        showPause(head, rows, sum.str());
         startHand();
+    }
+
+    // With no card rows the box shows only its first text: put it all there.
+    void showPause(const std::string& head, const std::vector<PauseRow>& rows, const std::string& after) {
+        if (quiet_) return;
+        if (rows.empty()) pause(head + "\n\n" + after);
+        else pause(head, rows, after);
     }
 
     // ---- Computer players -----------------------------------------------------

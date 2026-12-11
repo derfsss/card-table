@@ -1,4 +1,6 @@
 // Contract Bridge rule checks (docs/rules/bridge.md), worked out by hand.
+#include <algorithm>
+
 #include "cards/table.hpp"
 #include "families/partners/partners.hpp"
 #include "games/games.hpp"
@@ -126,6 +128,28 @@ void bridgeTests() {
         CHECK(partners::bridgeScores(*m) == (std::vector<int>{120, 0, 940, 0, 0, 0}));
         CHECK(m->resultText() == "A and C win 1060 to 0!");
         CHECK(m->winners() == (std::vector<int>{0, 2}));
+        // Over: the info box stays on the last rubber, with totals only,
+        // and no seat is active. The result box gives the sides.
+        const Scene sc = m->scene(0, {});
+        CHECK(!sc.sidebar.empty() && sc.sidebar[0] == "Rubber 1 of 1: finished");
+        for (const std::string& l : sc.sidebar) CHECK(l.find("games") == std::string::npos);
+        for (const SeatTag& t : sc.tags) CHECK(!t.active);
+        const auto lines = m->resultLines();
+        CHECK(lines.size() == 2 && lines[0].who == "A and C" && lines[0].score == "1060 points" && lines[1].place == 2);
+    }
+    // The auction in the info box, by seat from the dealer.
+    {
+        auto m = partners::rigBridge(s, oneSuitEach());
+        CHECK(m->apply(bid(0, 1, kSpades)));
+        CHECK(m->apply({kCall, 1, {0, 1}})); // double
+        CHECK(m->apply(pass(2)));
+        CHECK(m->apply(pass(3)));
+        CHECK(m->apply(bid(0, 2, kSpades)));
+        const auto sb = m->scene(0, {}).sidebar;
+        auto has = [&](const std::string& l) { return std::find(sb.begin(), sb.end(), l) != sb.end(); };
+        CHECK(has("   A: 1S, 2S"));
+        CHECK(has("   B: Double"));
+        CHECK(has("   D: Pass"));
     }
     // The first game of a rubber; honours not counted.
     {

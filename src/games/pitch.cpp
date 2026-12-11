@@ -133,13 +133,30 @@ public:
     }
 
     std::string resultText() const override {
+        // Only a bidder who makes the bid goes out: say so, as another may score as much.
+        const std::string why = winner_ >= 0 ? ": made the bid to reach " + std::to_string(target()) : "";
         if (partners()) {
             const int w = leadingSide();
             return tricks::pairName(*this, w, w + 2) + " win " + std::to_string(scores_[static_cast<size_t>(w)]) + " to " +
-                   std::to_string(scores_[static_cast<size_t>(1 - w)]) + "!";
+                   std::to_string(scores_[static_cast<size_t>(1 - w)]) + why + "!";
         }
         const int w = standings().front();
-        return seatName(w) + " wins with " + std::to_string(scores_[static_cast<size_t>(w)]) + " points!";
+        return seatName(w) + " wins with " + countOf(scores_[static_cast<size_t>(w)], "point") + why + "!";
+    }
+
+    std::vector<ResultLine> resultLines() const override {
+        std::vector<std::pair<std::vector<int>, std::string>> rows;
+        if (partners()) {
+            const int w = leadingSide();
+            for (int t : {w, 1 - w}) rows.push_back({{t, t + 2}, countOf(scores_[static_cast<size_t>(t)], "point")});
+        } else {
+            for (int s : standings()) rows.push_back({{s}, countOf(scores_[static_cast<size_t>(s)], "point")});
+        }
+        auto out = resultSides(rows);
+        // The winner went out: first alone, whatever the others scored.
+        for (size_t i = 1; i < out.size(); ++i)
+            out[i].place = i > 1 && out[i].score == out[i - 1].score ? out[i - 1].place : static_cast<int>(i) + 1;
+        return out;
     }
 
     // ---- Tutorial -----------------------------------------------------------
@@ -251,7 +268,7 @@ public:
             const int b = bids_[static_cast<size_t>(s)];
             if (b == 0) l += "  passed";
             else if (b > 0) l += "  bid " + bidName(b);
-            if (s == dealer_) l += "  (D)";
+            if (s == dealer_) l += "  (dealer)";
             line2[static_cast<size_t>(s)] = l;
         }
         addTable(sc, viewer, n, counts, line2, waitingOn());
@@ -273,10 +290,21 @@ public:
             sc.prompt = resultText();
         } else if (phase_ == kBidding) {
             if (myTurn) {
-                sc.prompt = highBid_ > 0 ? "Your bid: more than " + bidName(highBid_) + ", or pass." : "Your bid, or pass.";
-                if (viewer == dealer_ && highBid_ == 0) sc.prompt = "Everyone passed: you must bid.";
+                // As bidAllowed(): the dealer may take the bid at the same number.
+                const bool top = highBid_ >= maxBid();
+                if (highBid_ == 0)
+                    sc.prompt = viewer == dealer_ ? "Everyone passed: you must bid." : "Your bid, or pass.";
+                else if (viewer == dealer_ && stealOn())
+                    sc.prompt = "You are the dealer: take the bid at " + bidName(highBid_) +
+                                (top ? ", or pass." : ", bid higher, or pass.");
+                else
+                    sc.prompt = top ? bidName(highBid_) + " is the top bid: you can only pass."
+                                    : "Your bid: more than " + bidName(highBid_) + ", or pass.";
                 for (int b = 0; b <= maxBid(); ++b)
-                    if (bidAllowed(viewer, b)) sc.buttons.push_back({kBtnBid + b, b == 0 ? "Pass" : bidName(b)});
+                    if (bidAllowed(viewer, b))
+                        sc.buttons.push_back({kBtnBid + b, b == 0                         ? "Pass"
+                                                           : smudgeOn() && b == kSmudge ? "Smudge (all 6 tricks)"
+                                                                                        : bidName(b)});
             } else {
                 sc.prompt = "Waiting for " + seatName(turn_) + " to bid.";
             }
@@ -332,7 +360,10 @@ protected:
             if (b == 0) {
                 note(seatName(a.seat) + " passes.");
             } else {
-                note(seatName(a.seat) + " bids " + bidName(b) + (b == highBid_ ? " (the dealer takes the bid)." : "."));
+                note(seatName(a.seat) + " bids " + bidName(b) +
+                     (b == highBid_ ? " (the dealer takes the bid)."
+                      : smudgeOn() && b == kSmudge ? " (all six tricks and all four points)."
+                                                   : "."));
                 highBid_ = b;
                 highBidder_ = a.seat;
             }
@@ -557,7 +588,7 @@ private:
         const int best = *std::max_element(game.begin(), game.end());
         if (std::count(game.begin(), game.end(), best) == 1) {
             const int g = static_cast<int>(std::max_element(game.begin(), game.end()) - game.begin());
-            award("Game (" + std::to_string(best) + " card points)", g, 1);
+            award("Game (" + countOf(best, "card point") + ")", g, 1);
         } else {
             sum << "Game: tied at " << best << ", nobody scores it\n";
             note("Game is tied: nobody scores it.");
