@@ -112,6 +112,20 @@ void durakTests() {
     // A is out of cards and can't throw in: beaten off, B holds the last card.
     CHECK(em->over());
     CHECK(em->resultText() == "B is the durak - the fool!");
+    {
+        // Said once in the end-of-deal box, not again at the bottom.
+        const std::string pt = em->pauseText();
+        const size_t at = pt.find("B is the durak - the fool!");
+        CHECK(at != std::string::npos && pt.find("B is the durak - the fool!", at + 1) == std::string::npos);
+        const auto rl = em->resultLines();
+        CHECK(rl.size() == 3 && rl[0].score == "safe" && rl[1].place == 1 && rl[2].who == "B" && rl[2].score == "the fool");
+        // No stock: the trump suit is still named on the table, by an outline.
+        bool trumps = false;
+        for (const Zone& z : em->scene(0, {}).zones) trumps = trumps || (z.label == "Trumps: Spades" && z.showEmpty);
+        CHECK(trumps);
+        const auto side = em->scene(0, {}).sidebar;
+        CHECK(std::find(side.begin(), side.end(), "Variant: throw-in") != side.end());
+    }
     CHECK(em->standings().back() == 1);
     CHECK((em->winners() == std::vector<int>{0, 2} || em->winners() == std::vector<int>{2, 0}));
     // Nobody left holding cards: a draw.

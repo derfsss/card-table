@@ -122,6 +122,18 @@ public:
                " wins with fewer pay-off cards left.";
     }
 
+    std::string resultScore(int s) const override {
+        return countOf(static_cast<long long>(payoff_[static_cast<size_t>(s)].size()), "pay-off card") + " left";
+    }
+
+    // A draw puts both first, whatever their pay-off counts.
+    std::vector<ResultLine> resultLines() const override {
+        auto v = Match::resultLines();
+        if (winners().size() == 2)
+            for (ResultLine& l : v) l.place = 1;
+        return v;
+    }
+
     // ---- Tutorial -----------------------------------------------------------
 
     std::vector<TutorialNote> tutorialTour(int viewer) const override {
@@ -238,6 +250,8 @@ public:
                 z.h = h;
                 z.scale = scale;
                 z.showEmpty = true;
+                // The first pile names the four, so they aren't taken for centre stacks.
+                if (i == 0) z.label = s == me && seated ? "Your discards" : seatName(s) + "'s discards";
                 const auto& p = pile(s, i);
                 for (size_t k = 0; k < p.size(); ++k) {
                     SceneCard c{p[k], true};
@@ -255,13 +269,22 @@ public:
                 sc.zones.push_back(z);
             }
         };
-        payoffZone(them, 300, 50, 0.75f);
-        pileZones(them, kZoneTheirPile, 790, 50, 0.75f, 140);
+        // The opponent's row, its labels clear of the header bar.
+        payoffZone(them, 300, 62, 0.75f);
+        pileZones(them, kZoneTheirPile, 790, 62, 0.75f, 128);
+
+        // The middle row (stock, then the centre stacks) centred on the
+        // table, sized for the stacks there may be so it doesn't jump about.
+        const int maxSt = maxStacks();
+        const int shownStacks = static_cast<int>(stacks_.size()) + (static_cast<int>(stacks_.size()) < maxSt ? 1 : 0);
+        const int widthStacks = std::max(shownStacks, std::min(maxSt, 4));
+        const float rowW = 140 + 88 * static_cast<float>(widthStacks - 1) + kCardW;
+        const float midX = std::max(24.0f, kScreenW / 2 - rowW / 2);
 
         Zone stock;
         stock.id = kZoneStock;
         stock.lay = Lay::Pile;
-        stock.x = 300;
+        stock.x = midX;
         stock.y = 220;
         stock.showEmpty = true;
         if (!stock_.empty()) stock.cards.push_back(SceneCard{kNoCard, false});
@@ -269,13 +292,11 @@ public:
         stock.label = "Stock";
         sc.zones.push_back(stock);
 
-        const int maxSt = maxStacks();
-        const int shownStacks = static_cast<int>(stacks_.size()) + (static_cast<int>(stacks_.size()) < maxSt ? 1 : 0);
         for (int j = 0; j < shownStacks; ++j) {
             Zone z;
             z.id = kZoneStack + j;
             z.lay = Lay::Pile;
-            z.x = 440 + static_cast<float>(j) * 88;
+            z.x = midX + 140 + static_cast<float>(j) * 88;
             z.y = 220;
             z.showEmpty = true;
             z.target = myTurn && chosen != kNoCard && fits(chosen, j);
@@ -293,12 +314,17 @@ public:
             sc.zones.push_back(z);
         }
 
-        payoffZone(me, 300, 370, 1.0f);
-        pileZones(me, kZoneMyPile, 440, 370, 0.8f, 128);
+        // The person's row centred: the pay-off, then the four discard piles.
+        const float myW = 140 + 3 * (kCardW * 0.8f + 12) + kCardW * 0.8f;
+        payoffZone(me, kScreenW / 2 - myW / 2, 370, 1.0f);
+        pileZones(me, kZoneMyPile, kScreenW / 2 - myW / 2 + 140, 370, 0.8f, 128);
 
         if (seated) {
             const auto shown = shownHand(viewer);
             Zone h = handZone(shown, {}, src.zone == kZoneHand ? sel : std::vector<Pick>{});
+            // On your turn, the hand cards that can go to a centre stack now.
+            if (myTurn)
+                for (SceneCard& c : h.cards) c.glow = !c.sel && playable(c.card);
             sc.zones.push_back(h);
         }
 
@@ -578,7 +604,8 @@ private:
         std::ostringstream sum;
         sum << "Game over\n\n";
         for (int s = 0; s < 2; ++s)
-            sum << seatName(s) << ": " << payoff_[static_cast<size_t>(s)].size() << " pay-off cards left\n";
+            sum << seatName(s) << ": " << countOf(static_cast<long long>(payoff_[static_cast<size_t>(s)].size()), "pay-off card")
+                << " left\n";
         sum << "\n" << resultText();
         pause(sum.str());
     }

@@ -123,9 +123,23 @@ public:
 
     std::string resultText() const override {
         const int w = standings()[0];
-        if (!oneHand()) return seatName(w) + " wins with " + std::to_string(scores_[static_cast<size_t>(w)]) + " penalty points!";
+        if (!oneHand()) {
+            // Who ended the game by passing the target, then the winner.
+            std::vector<std::string> over;
+            for (int s = 0; s < seats(); ++s)
+                if (scores_[static_cast<size_t>(s)] >= limit()) over.push_back(seatName(s));
+            std::string t;
+            for (size_t i = 0; i < over.size(); ++i) t += (i ? (i + 1 == over.size() ? " and " : ", ") : "") + over[i];
+            if (!t.empty()) t += " reached " + std::to_string(limit()) + ": ";
+            return t + seatName(w) + " wins with the fewest penalty points (" +
+                   std::to_string(scores_[static_cast<size_t>(w)]) + ").";
+        }
         if (w == outSeat_) return seatName(w) + " goes out and wins!";
         return seatName(w) + " wins with the fewest penalty points!";
+    }
+
+    std::string resultScore(int s) const override {
+        return countOf(oneHand() ? handPenalty(s) : scores_[static_cast<size_t>(s)], "penalty point");
     }
 
     // ---- Tutorial -----------------------------------------------------------
@@ -332,6 +346,11 @@ public:
                     }
                     sc.buttons.push_back({kBtnDraw, label, mayDraw(viewer)});
                     if (mayPass(viewer)) sc.buttons.push_back({kBtnPass, "Pass"});
+                    // Nothing in the hand can be played: point at the one way on.
+                    if (playable(viewer).empty()) {
+                        if (mayDraw(viewer) && label.rfind("No cards", 0) != 0) sc.prompt = "Nothing fits: click " + label + ".";
+                        else if (!mayDraw(viewer) && mayPass(viewer)) sc.prompt = "Nothing fits: click Pass.";
+                    }
                 }
             } else {
                 sc.prompt = "Waiting for " + seatName(turn_) + ".";

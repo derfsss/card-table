@@ -268,6 +268,9 @@ void crazyEightsTests() {
     CHECK(l->apply({kPlay, 0, {C(5, kHearts)}}));
     CHECK(l->over()); // B: 40 + 68 = 108
     CHECK((l->standings() == std::vector<int>{0, 2, 1})); // A 30, C 62, B 108
+    CHECK(l->resultText() == "B reached 100: A wins with the fewest penalty points (30).");
+    const auto ll = l->resultLines();
+    CHECK(ll.size() == 3 && ll[0].who == "A" && ll[0].score == "30 penalty points" && ll[2].score == "108 penalty points");
     q.scores = {30, 10, 20};
     auto l2 = shedding::crazyEightsAt(lg, q);
     CHECK(l2->apply({kPlay, 0, {C(5, kHearts)}}));
@@ -286,6 +289,7 @@ void crazyEightsTests() {
     d.hands[0] = {C(kKing, kSpades)};
     dm = shedding::crazyEightsAt(du, d);
     CHECK(dm->isLegal({kDraw, 0, {}}));
+    CHECK(dm->scene(0, {}).prompt == "Nothing fits: click Draw."); // every card greyed: point at Draw
     CHECK(dm->apply({kDraw, 0, {}}));
     legal = dm->legalActions(0);
     CHECK(legal.size() == 2 && has(legal, {kPlay, 0, {C(9, kSpades)}}) && has(legal, {kPass, 0, {}}));

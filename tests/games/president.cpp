@@ -55,6 +55,7 @@ void presidentTests() {
     auto th = shedding::presidentAt(s, t);
     CHECK(th->apply({kPlay, 0, {C(9, kClubs)}}) && th->apply({kPlay, 1, {C(kAce, kSpades)}}));
     CHECK(th->apply({kPass, 2, {}}) && th->apply({kPass, 3, {}}));
+    CHECK(th->scene(0, {}).tags[2].line2 == "1 card  0 pts  passed");
     CHECK(th->isLegal({kPlay, 0, {C(2, kClubs)}})); // the 2 beats the Ace
     Setup lo = s;
     lo.options[kOptTwos] = 1;
@@ -132,11 +133,24 @@ void presidentTests() {
     CHECK(o->apply({kPlay, 0, {C(3, kClubs)}}) && o->apply({kPlay, 1, {C(4, kClubs)}}) && o->apply({kPlay, 2, {C(5, kClubs)}}));
     CHECK(o->over());
     CHECK((o->standings() == std::vector<int>{0, 1, 2, 3}));
+    // Tied on points: the last hand decides, and both share first place in the box.
+    Position et = e;
+    et.scores = {0, 1, 0, 0};
+    auto ot = shedding::presidentAt(one, et);
+    CHECK(ot->apply({kPlay, 0, {C(3, kClubs)}}) && ot->apply({kPlay, 1, {C(4, kClubs)}}) && ot->apply({kPlay, 2, {C(5, kClubs)}}));
+    CHECK(ot->over() && ot->resultText() == "A wins on the last hand, tied on 2 points.");
+    const auto tie = ot->resultLines();
+    CHECK(tie.size() == 4 && tie[0].who == "A" && tie[0].place == 1 && tie[1].place == 1 && tie[1].score == "2 points");
     // First to 11: A at 10 becomes President again and wins.
     e.scores = {10, 9, 0, 0};
     auto w = shedding::presidentAt(s, e);
     CHECK(w->apply({kPlay, 0, {C(3, kClubs)}}) && w->apply({kPlay, 1, {C(4, kClubs)}}) && w->apply({kPlay, 2, {C(5, kClubs)}}));
-    CHECK(w->over() && w->resultText() == "A wins with 12 points!");
+    CHECK(w->over() && w->resultText() == "A wins with 12 points (game to 11)!");
+    const auto wl = w->resultLines();
+    CHECK(wl.size() == 4 && wl[0].score == "12 points" && wl[1].score == "10 points");
+    CHECK(wl[2].score == "0 points" && wl[2].place == 3 && wl[3].place == 3); // equal scores share a place
+    // The plates: one short line each (no role in brackets, no "1 cards").
+    for (const SeatTag& t : w->scene(0, {}).tags) CHECK(t.line2.find('(') == std::string::npos);
 
     // ---- The player whose play stands has gone out: the next player leads ----
     Position x;
