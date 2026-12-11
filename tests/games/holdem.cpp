@@ -87,6 +87,7 @@ void holdemTests() {
         CHECK(m->apply({kRaise, 2, {70}}));
         CHECK(m->waitingOn() == std::vector<int>{0});
         CHECK(!hasRaise(*m, 0) && !m->isLegal({kRaise, 0, {200}}));
+        CHECK(m->scene(0, {}).prompt == "10 to call. Fold or call?"); // no raise offered, none named
         CHECK(m->isLegal({kCall, 0, {}}));
         CHECK(m->apply({kCall, 0, {}}) && m->apply({kCall, 1, {}}));
         // On the flop A and B bet on; C is all in.
