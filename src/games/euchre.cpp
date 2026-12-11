@@ -144,6 +144,11 @@ public:
                std::to_string(scores_[1 - w]) + "!";
     }
 
+    std::vector<ResultLine> resultLines() const override {
+        const int w = scores_[1] > scores_[0] ? 1 : 0;
+        return resultSides({{{w, w + 2}, countOf(scores_[w], "point")}, {{1 - w, 3 - w}, countOf(scores_[1 - w], "point")}});
+    }
+
     // ---- Tutorial -----------------------------------------------------------
 
     std::vector<TutorialNote> tutorialTour(int viewer) const override {
@@ -252,12 +257,16 @@ public:
         std::vector<std::string> line2(4);
         for (int s = 0; s < 4; ++s) {
             counts[static_cast<size_t>(s)] = static_cast<int>(hands_[static_cast<size_t>(s)].size());
-            std::string l = std::string(s % 2 == 0 ? "Side A" : "Side B");
-            if (trump_ >= 0) l += "  tricks " + std::to_string(tricks_[s % 2]);
-            if (s == maker_) l += alone_[s] ? "  maker, alone" : "  maker";
-            else if (alone_[s]) l += "  alone";
-            if (s == sitter_ || s == sitter2_) l += "  sits out";
-            if (s == dealer_) l += "  (dealer)";
+            // Tricks are the side's (partners share one count).
+            std::vector<std::string> parts;
+            if (trump_ >= 0) parts.push_back("side has " + countOf(tricks_[s % 2], "trick"));
+            if (s == maker_) parts.push_back(alone_[s] ? "maker, alone" : "maker");
+            else if (alone_[s]) parts.push_back("alone");
+            if (s == sitter_ || s == sitter2_) parts.push_back("sits out");
+            if (passed(s)) parts.push_back("passed");
+            if (s == dealer_) parts.push_back("(dealer)");
+            std::string l;
+            for (const std::string& p : parts) l += (l.empty() ? "" : "  ") + p;
             line2[static_cast<size_t>(s)] = l;
         }
         addTable(sc, viewer, 4, counts, line2, waitingOn());
@@ -289,24 +298,26 @@ public:
         switch (phase_) {
         case kRound1:
             if (myTurn) {
-                sc.prompt = (viewer == dealer_ ? "Pick up the " : "Order up the ") + cardName(upCard_) + ", or pass?";
+                sc.prompt = (viewer == dealer_ ? "Pick up the " : "Order up the ") + cardName(upCard_) +
+                            (alone ? " and go alone, or pass?" : ", or pass?");
                 sc.buttons.push_back({kBtnPass, "Pass"});
-                sc.buttons.push_back({kBtnOrder, viewer == dealer_ ? "Pick up" : "Order up",
+                sc.buttons.push_back({kBtnOrder, std::string(viewer == dealer_ ? "Pick up" : "Order up") + (alone ? ", alone" : ""),
                                       isLegal({kOrder, viewer, {alone ? 1 : 0}})});
-                if (aloneAllowed()) sc.buttons.push_back({kBtnAloneToggle, alone ? "Go alone: yes" : "Go alone: no"});
+                // A switch: its label says what pressing it does.
+                if (aloneAllowed()) sc.buttons.push_back({kBtnAloneToggle, alone ? "Play with partner" : "Go alone"});
             } else {
                 sc.prompt = "Waiting for " + seatName(turn_) + " to order up or pass.";
             }
             break;
         case kRound2:
             if (myTurn) {
-                sc.prompt = "Name trumps (not " + suitWord(suitOf(upCard_)) + ")" +
+                sc.prompt = "Name trumps (not " + suitWord(suitOf(upCard_)) + ")" + (alone ? " and go alone" : "") +
                             (stick() && viewer == dealer_ ? ": the dealer must choose." : ", or pass.");
                 if (isLegal({kPass, viewer, {}})) sc.buttons.push_back({kBtnPass, "Pass"});
                 for (int s = 0; s < 4; ++s)
                     if (s != suitOf(upCard_))
                         sc.buttons.push_back({kBtnSuit + s, suitName(s), isLegal({kCall, viewer, {s, alone ? 1 : 0}})});
-                if (aloneAllowed()) sc.buttons.push_back({kBtnAloneToggle, alone ? "Go alone: yes" : "Go alone: no"});
+                if (aloneAllowed()) sc.buttons.push_back({kBtnAloneToggle, alone ? "Play with partner" : "Go alone"});
             } else {
                 sc.prompt = "Waiting for " + seatName(turn_) + " to name trumps or pass.";
             }
@@ -339,9 +350,9 @@ public:
             sc.sidebar.push_back(phase_ == kRound1 ? "Bidding: first round" : "Bidding: second round");
         sc.sidebar.push_back("");
         for (int t = 0; t < 2; ++t) {
-            sc.sidebar.push_back(std::string(t == 0 ? "Side A: " : "Side B: ") + tricks::pairName(*this, t, t + 2));
-            sc.sidebar.push_back("   " + std::to_string(scores_[t]) + (scores_[t] == 1 ? " point" : " points") +
-                                 (trump_ >= 0 ? ", " + std::to_string(tricks_[t]) + " tricks" : ""));
+            sc.sidebar.push_back(tricks::pairName(*this, t, t + 2) + ":");
+            sc.sidebar.push_back("   " + countOf(scores_[t], "point") +
+                                 (trump_ >= 0 ? ", " + countOf(tricks_[t], "trick") : ""));
         }
         return sc;
     }
@@ -511,6 +522,13 @@ private:
     bool partnerMustGoAlone() const { return setup_.opt(kOptPartnerAlone) == 1; }
     bool superEuchre() const { return setup_.opt(kOptSuper) == 1; }
     tricks::TrickRules rules() const { return rulesFor(trump_); }
+
+    // In this round of bidding: the seats after the dealer up to the one
+    // bidding now have passed.
+    bool passed(int s) const {
+        if (phase_ != kRound1 && phase_ != kRound2) return false;
+        return (s - dealer_ + 7) % 4 < (turn_ - dealer_ + 7) % 4;
+    }
 
     static bool aloneChosen(const std::vector<Pick>& sel) {
         for (const Pick& p : sel)

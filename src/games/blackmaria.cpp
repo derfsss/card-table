@@ -98,9 +98,15 @@ public:
 
     std::string resultText() const override {
         const auto st = standings();
-        return seatName(st[0]) + " wins with " + std::to_string(scores_[static_cast<size_t>(st[0])]) +
-               (scores_[static_cast<size_t>(st[0])] == 1 ? " point!" : " points!");
+        // Why the game ended: the highest score reached the limit (the
+        // result box lists the scores).
+        const int top = st.back();
+        if (scores_[static_cast<size_t>(top)] >= limit())
+            return seatName(st[0]) + " wins: " + seatName(top) + " reached " + std::to_string(limit()) + ".";
+        return seatName(st[0]) + " wins with " + countOf(scores_[static_cast<size_t>(st[0])], "point") + "!";
     }
+
+    std::string resultScore(int s) const override { return countOf(scores_[static_cast<size_t>(s)], "point"); }
 
     // ---- Tutorial -----------------------------------------------------------
 
@@ -180,7 +186,7 @@ public:
             const int pts = handPoints(s);
             if (phase_ == kPlaying && pts != 0) l += "  (hand " + std::to_string(pts) + ")";
             if (phase_ == kPassing && !passes_[static_cast<size_t>(s)].empty()) l += "  - passed";
-            if (s == dealer_) l += "  (D)";
+            if (s == dealer_) l += "  (dealer)";
             line2[static_cast<size_t>(s)] = l;
         }
         addTable(sc, viewer, n, counts, line2, waitingOn());

@@ -77,7 +77,7 @@ they won to their score.
   **Pass cards**.
 - **Playing:** click a card. Cards you may not play are greyed out.
 - The name plates show each score, the points taken this hand and the
-  dealer (D); the sidebar lists the penalty cards and the scores.
+  dealer; the sidebar lists the penalty cards and the scores.
 
 ## Computer players
 

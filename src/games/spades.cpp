@@ -110,8 +110,18 @@ public:
 
     std::string resultText() const override {
         const int w = winningTeam();
-        return tricks::pairName(*this, w, w + 2) + " win " + std::to_string(scores_[w]) + " to " +
-               std::to_string(scores_[1 - w]) + "!";
+        std::string t = tricks::pairName(*this, w, w + 2) + " win " + std::to_string(scores_[w]) + " to " +
+                        std::to_string(scores_[1 - w]);
+        // Why the game ended, when it wasn't the target: the losers fell to the losing score.
+        const int low = losingScore();
+        if (low < 0 && scores_[1 - w] <= low && scores_[w] < target())
+            return t + ": " + tricks::pairName(*this, 1 - w, 3 - w) + " fell to " + std::to_string(low) + ".";
+        return t + "!";
+    }
+
+    std::vector<ResultLine> resultLines() const override {
+        const int w = winningTeam();
+        return resultSides({{{w, w + 2}, countOf(scores_[w], "point")}, {{1 - w, 3 - w}, countOf(scores_[1 - w], "point")}});
     }
 
     // ---- Tutorial -----------------------------------------------------------
@@ -249,8 +259,8 @@ public:
         std::vector<std::string> line2(4);
         for (int s = 0; s < 4; ++s) {
             counts[static_cast<size_t>(s)] = static_cast<int>(hands_[static_cast<size_t>(s)].size());
-            std::string l = s % 2 == 0 ? "Side A  " : "Side B  ";
-            if (bids_[s] < 0) l += phase_ == kBidding ? "bidding" : "";
+            std::string l;
+            if (bids_[s] < 0) l += phase_ == kBidding ? "no bid yet" : "";
             else l += "bid " + bidText(s) + ", won " + std::to_string(won_[s]);
             if (s == dealer_) l += "  (dealer)";
             line2[static_cast<size_t>(s)] = l;
@@ -316,13 +326,16 @@ public:
         sc.sidebar.push_back(broken_ ? "Spades are broken" : "Spades not broken");
         sc.sidebar.push_back("");
         for (int t = 0; t < 2; ++t) {
-            sc.sidebar.push_back(std::string(t == 0 ? "Side A: " : "Side B: ") + tricks::pairName(*this, t, t + 2));
-            std::string l = "   " + std::to_string(scores_[t]) + " points";
-            if (bagsOn()) l += ", " + std::to_string(bags_[t]) + " bags";
+            sc.sidebar.push_back(tricks::pairName(*this, t, t + 2) + ":");
+            std::string l = "   " + countOf(scores_[t], "point");
+            if (bagsOn()) l += ", " + countOf(bags_[t], "bag");
             sc.sidebar.push_back(l);
-            if (bids_[t] >= 0 || bids_[t + 2] >= 0)
+            // The side's bid only once both partners have bid.
+            if (bids_[t] >= 0 && bids_[t + 2] >= 0)
                 sc.sidebar.push_back("   bid " + std::to_string(teamBid(t)) + ", won " +
                                      std::to_string(won_[t] + won_[t + 2]));
+            else if (phase_ == kBidding)
+                sc.sidebar.push_back("   still bidding");
         }
         return sc;
     }

@@ -198,13 +198,33 @@ void euchreTests() {
         CHECK(m->over());
         CHECK(m->standings() == (std::vector<int>{0, 2, 1, 3}));
         CHECK(m->resultText() == "A and C win 10 to 5!");
+        const auto rl = m->resultLines();
+        CHECK(rl.size() == 2 && rl[0].who == "A and C" && rl[0].score == "10 points" && rl[1].score == "5 points");
+    }
+    // Plates show who has passed in this round of bidding.
+    {
+        auto m = tricks::rigEuchre(s, strongDeal());
+        auto plate = [&](int seat) {
+            for (const SeatTag& t : m->scene(0, {}).tags)
+                if (t.seat == seat) return t.line2;
+            return std::string("?");
+        };
+        CHECK(m->apply({kPass, 0, {}}));
+        CHECK(m->apply({kPass, 1, {}}));
+        CHECK(plate(0) == "passed" && plate(1) == "passed" && plate(2).empty() && plate(3) == "(dealer)");
+        CHECK(m->apply({kPass, 2, {}}));
+        CHECK(m->apply({kPass, 3, {}})); // the second round: nobody has passed in it yet
+        CHECK(plate(0).empty() && plate(3) == "(dealer)");
     }
     // Clicking: Go alone, then Order up gives an alone order.
     {
         auto m = tricks::rigEuchre(s, strongDeal());
         std::vector<Pick> sel;
         CHECK(m->scene(0, sel).buttons.size() == 3);
+        CHECK(m->scene(0, sel).buttons[2].label == "Go alone");
         CHECK(!m->pick(0, sel, {Pick::ButtonPick, -1, -1, 3}).act);
+        CHECK(m->scene(0, sel).buttons[1].label == "Order up, alone");
+        CHECK(m->scene(0, sel).buttons[2].label == "Play with partner");
         const PickResult r = m->pick(0, sel, {Pick::ButtonPick, -1, -1, 2});
         CHECK(r.act && r.action == (Action{kOrder, 0, {1}}));
         CHECK(!m->tutorialHelp(0).empty());

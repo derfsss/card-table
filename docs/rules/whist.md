@@ -64,8 +64,11 @@ hand (4 points in a game of 5) may not score honours on that hand.
 ## Playing in Card Table
 
 - **Playing:** click a card; cards you may not play are greyed out.
-- The trump card turned up by the dealer is shown beside the trick until the
-  dealer plays it. Scores, games and honours are in the sidebar.
+- The trump card turned up by the dealer is shown to the right of the trick,
+  labelled as the dealer's, until the dealer plays it (in the dealer's own
+  view it is dimmed: the card to play is the one in the hand). The name
+  plates show each side's tricks this hand. Scores, games and honours are in
+  the sidebar.
 
 ## Computer players
 

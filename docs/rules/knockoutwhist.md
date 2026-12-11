@@ -78,8 +78,8 @@ hand, the winner of its single trick wins the game.
 - **Choosing trumps:** press one of the four suit buttons.
 - **Dog's life:** click your card to play it, or press **Knock**.
 - The name plates show each player's tricks this hand, "Dog's life", or
-  "Knocked out". The sidebar shows the hand, trumps, the dealer and who is
-  still in.
+  "Knocked out". The sidebar shows the hand, trumps, the dealer, who has a
+  dog's life and who is still in.
 
 ## Computer players
 

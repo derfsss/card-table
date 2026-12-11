@@ -80,8 +80,9 @@ scores nothing for the hand. After the last hand, the highest total wins.
   **-** / **Bid N** / **+** stepper is shown instead. With the dealer's
   restriction on, the dealer's forbidden bid is greyed out.
 - **Playing:** click a card; cards you may not play are greyed out.
-- Each player's bid and tricks won are on their name plate; the trump card
-  is shown beside the trick.
+- Each player's bid and tricks won are on their name plate (the score
+  before they bid); the sidebar has the scores and the bids against the
+  tricks (over or under). The trump card is shown beside the trick.
 
 ## Computer players
 
