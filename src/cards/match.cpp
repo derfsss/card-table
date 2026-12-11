@@ -49,15 +49,25 @@ std::vector<ResultLine> Match::resultLines() const {
 }
 
 std::vector<ResultLine> Match::resultSides(const std::vector<std::pair<std::vector<int>, std::string>>& sides) const {
+    // First place: exactly the lines with a winner in them (winners() is
+    // the game's word on who won). Below it, equal scores share a place.
+    const auto won = winners();
     std::vector<ResultLine> out;
     for (size_t i = 0; i < sides.size(); ++i) {
         ResultLine l;
         const auto& seatsOf = sides[i].first;
-        for (size_t k = 0; k < seatsOf.size(); ++k)
+        bool winner = false;
+        for (size_t k = 0; k < seatsOf.size(); ++k) {
             l.who += (k == 0 ? "" : k + 1 == seatsOf.size() ? " and " : ", ") + seatName(seatsOf[k]);
+            winner = winner || std::find(won.begin(), won.end(), seatsOf[k]) != won.end();
+        }
         l.score = sides[i].second;
-        // Equal scores share a place (no score: every place its own).
-        l.place = i > 0 && !l.score.empty() && l.score == out.back().score ? out.back().place : static_cast<int>(i) + 1;
+        if (winner) {
+            l.place = 1;
+        } else {
+            const bool shared = i > 0 && !l.score.empty() && l.score == out.back().score && out.back().place > 1;
+            l.place = shared ? out.back().place : std::max(2, static_cast<int>(i) + 1);
+        }
         out.push_back(l);
     }
     return out;

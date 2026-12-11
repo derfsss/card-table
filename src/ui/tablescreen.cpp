@@ -1214,7 +1214,9 @@ bool TableScreen::frame(double dt) {
     if (solo) stripLeft_ = x + 6;
     stripRight_ = bx;
 
-    if (tutorial_ && !m_->over()) {
+    if (tutorial_ && showPause_) {
+        tutorialBox_ = {0, 0, 0, 0}; // the end-of-hand box (or the table behind it) first; the help after
+    } else if (tutorial_ && !m_->over()) {
         const size_t before = m_->history().size();
         CT_AUDIT_LAYER(1);
         drawTutorial(sc, myTurn, overlay);
@@ -1273,8 +1275,10 @@ bool TableScreen::frame(double dt) {
     // ---- Overlays -----------------------------------------------------------
     CT_AUDIT_LAYER(2);
     const tabletop::Input none{};
-    if (m_->history().size() != drawnAt && !showMenu_) {
-        // A move this frame: the boxes from the next frame on.
+    if (m_->history().size() != drawnAt && !showMenu_ &&
+        (coverFor_ >= 0 || showPause_ || (m_->over() && !resultShown_))) {
+        // A box this frame's move opened: from the next frame on, over the
+        // table as the move left it.
     } else if (coverFor_ >= 0 && !showPause_) {
         g.fillRect(0, 0, kScreenW, kScreenH, Color{0, 20, 8, 235});
         const std::string name = m_->seatName(coverFor_);

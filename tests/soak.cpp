@@ -249,6 +249,37 @@ void soakOne(const GameInfo& info, int n, std::uint64_t seed, int k, SoakStats& 
         }
     }
     ++st.games;
+    // The result box: every seat once, a score on every line, and the
+    // first place shared by exactly the winners.
+    if (m->over() && n > 1) {
+        const auto lines = m->resultLines();
+        std::vector<int> seen(static_cast<size_t>(n), 0);
+        size_t firsts = 0;
+        bool scored = true;
+        for (const ResultLine& l : lines) {
+            scored = scored && !l.score.empty();
+            // "A", "A and B", "A, B and C" (test seats are named A, B, ...)
+            std::string who = l.who;
+            for (const std::string& sep : {std::string(" and "), std::string(", ")})
+                for (size_t at; (at = who.find(sep)) != std::string::npos;) who.replace(at, sep.size(), "|");
+            size_t count = 0;
+            for (size_t p = 0; p <= who.size();) {
+                const size_t q = std::min(who.find('|', p), who.size());
+                const std::string name = who.substr(p, q - p);
+                for (int s = 0; s < n; ++s)
+                    if (m->seatName(s) == name) ++seen[static_cast<size_t>(s)];
+                ++count;
+                p = q + 1;
+            }
+            if (l.place == 1) firsts += count;
+        }
+        const bool once = std::all_of(seen.begin(), seen.end(), [](int c) { return c == 1; });
+        if (!scored || !once || firsts != m->winners().size()) {
+            std::printf("FAIL %s seed %llu: result lines (scored %d, every seat once %d, firsts %zu, winners %zu)\n",
+                        info.id.c_str(), (unsigned long long)seed, scored, once, firsts, m->winners().size());
+            ++g_fail;
+        }
+    }
     // War and Beggar My Neighbour show no hidden card to anyone (every pile
     // face down, even to its owner): nothing for hiddenCopy to hide.
     if (!hidSomething && info.id != "war" && info.id != "beggar") {

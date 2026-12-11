@@ -133,14 +133,14 @@ void presidentTests() {
     CHECK(o->apply({kPlay, 0, {C(3, kClubs)}}) && o->apply({kPlay, 1, {C(4, kClubs)}}) && o->apply({kPlay, 2, {C(5, kClubs)}}));
     CHECK(o->over());
     CHECK((o->standings() == std::vector<int>{0, 1, 2, 3}));
-    // Tied on points: the last hand decides, and both share first place in the box.
+    // Tied on points: the last hand decides, so only A has first place in the box.
     Position et = e;
     et.scores = {0, 1, 0, 0};
     auto ot = shedding::presidentAt(one, et);
     CHECK(ot->apply({kPlay, 0, {C(3, kClubs)}}) && ot->apply({kPlay, 1, {C(4, kClubs)}}) && ot->apply({kPlay, 2, {C(5, kClubs)}}));
     CHECK(ot->over() && ot->resultText() == "A wins on the last hand, tied on 2 points.");
     const auto tie = ot->resultLines();
-    CHECK(tie.size() == 4 && tie[0].who == "A" && tie[0].place == 1 && tie[1].place == 1 && tie[1].score == "2 points");
+    CHECK(tie.size() == 4 && tie[0].who == "A" && tie[0].place == 1 && tie[1].place == 2 && tie[1].score == "2 points");
     // First to 11: A at 10 becomes President again and wins.
     e.scores = {10, 9, 0, 0};
     auto w = shedding::presidentAt(s, e);

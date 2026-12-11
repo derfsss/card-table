@@ -101,6 +101,15 @@ public:
         return order;
     }
 
+    // Everyone with the most books (a tie is a shared win).
+    std::vector<int> winners() const override {
+        const auto st = standings();
+        std::vector<int> w;
+        for (int s : st)
+            if (books(s) == books(st[0])) w.push_back(s);
+        return w;
+    }
+
     std::string resultText() const override {
         const auto st = standings();
         const int top = books(st[0]);

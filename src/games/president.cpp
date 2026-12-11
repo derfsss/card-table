@@ -272,6 +272,10 @@ public:
         sc.sidebar.push_back("Hand " + std::to_string(handNo_) + "   (" + lengthText() + ")");
         sc.sidebar.push_back(std::string("Twos ") + (twosHigh() ? "high" : "low") + (jokers() ? ", jokers top" : ""));
         if (passOut()) sc.sidebar.push_back("A pass: out until a new lead");
+        // The titles from the last hand (the plates show them only in the
+        // exchange): who leads, and who gives their best cards.
+        if (!titles_.empty())
+            sc.sidebar.push_back("President " + seatName(titles_.front()) + ", Scum " + seatName(titles_.back()));
         return sc;
     }
 
