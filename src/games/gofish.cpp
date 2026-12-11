@@ -114,6 +114,8 @@ public:
         return t + " tie with " + b + "!";
     }
 
+    std::string resultScore(int s) const override { return countOf(books(s), "book"); }
+
     // ---- Tutorial -----------------------------------------------------------
 
     std::vector<TutorialNote> tutorialTour(int viewer) const override {
@@ -129,12 +131,14 @@ public:
         t.push_back({"If they have none, they say \"Go fish!\" and you draw a card from here. If it is the rank you "
                      "asked for, you go again; if not, the turn passes on.",
                      kZoneStock});
-        t.push_back({"When you hold all four of a rank, the book is put down here automatically.", kZoneBooks + viewer});
+        t.push_back({"When you hold all four of a rank, the book is put down here automatically. The others' books "
+                     "are listed on their name plates.",
+                     kZoneBooks + viewer});
         t.push_back({std::string("The game ends ") +
                          (allBooks() ? "when all 13 books are made." : "as soon as someone runs out of cards or the stock is empty."),
                      kPointNothing});
         t.push_back({"Listen to the others: whoever asks for a rank must hold one. What everyone is known to hold is "
-                     "listed here, with the books.",
+                     "listed here.",
                      kPointSidebar});
         t.push_back({"Every ask and answer is written here, newest at the bottom.", kPointLog});
         t.push_back({"To ask: click one of your cards, then click the player's cards (or press their Ask button).",
@@ -230,11 +234,24 @@ public:
         const bool seated = viewer >= 0 && viewer < n;
         std::vector<int> counts(static_cast<size_t>(n));
         std::vector<std::string> line2(static_cast<size_t>(n));
+        // The seat whose books are laid out above the hand (the others' books
+        // are listed by rank on their plates).
+        const int booksShown = seated ? viewer : 0;
         for (int s = 0; s < n; ++s) {
             const size_t k = hands_[static_cast<size_t>(s)].size();
             counts[static_cast<size_t>(s)] = static_cast<int>(k);
-            line2[static_cast<size_t>(s)] = std::to_string(k) + (k == 1 ? " card  " : " cards  ") + std::to_string(books(s)) +
-                                            (books(s) == 1 ? " book" : " books");
+            std::string l = countOf(static_cast<long long>(k), "card") + "  ";
+            if (s == booksShown) {
+                l += countOf(books(s), "book");
+            } else if (books(s) == 0) {
+                l += "no books";
+            } else {
+                auto ranks = books_[static_cast<size_t>(s)];
+                std::sort(ranks.begin(), ranks.end());
+                l += "books:";
+                for (int r : ranks) l += " " + shortRank(r);
+            }
+            line2[static_cast<size_t>(s)] = l;
         }
         addTable(sc, viewer, n, counts, line2, waitingOn());
 
@@ -249,32 +266,19 @@ public:
         stock.count = static_cast<int>(stock_.size());
         sc.zones.push_back(stock);
 
-        // Books: one card of each, in front of each player.
-        const int view = seated ? viewer : 0;
-        for (int s = 0; s < n; ++s) {
+        // The viewer's books: one card of each, above the hand, centred
+        // under the label (an empty place too).
+        {
             Zone z;
-            z.id = kZoneBooks + s;
+            z.id = kZoneBooks + booksShown;
             z.lay = Lay::Fan;
             z.scale = 0.5f;
-            z.w = 150;
-            for (int r : books_[static_cast<size_t>(s)]) z.cards.push_back(SceneCard{makeCard(kSpades, r), true});
-            const SeatPlace sp = seatPlace(s, view, n);
-            if (s == viewer || (!seated && s == 0)) {
-                z.w = 300;
-                z.x = kScreenW / 2 - 150;
-                z.y = 425;
-                z.label = s == viewer ? "Your books" : "Books";
-            } else if (sp.side == 2) {
-                z.x = sp.x - 75;
-                z.y = sp.y + 48;
-            } else if (sp.side == 1) {
-                z.x = sp.x + 95;
-                z.y = sp.y - 10;
-            } else {
-                z.x = sp.x - 95 - 150;
-                z.y = sp.y - 10;
-            }
-            z.showEmpty = s == viewer;
+            for (int r : books_[static_cast<size_t>(booksShown)]) z.cards.push_back(SceneCard{makeCard(kSpades, r), true});
+            z.w = z.cards.empty() ? 0 : 300;
+            z.y = 425;
+            z.x = kScreenW / 2 - zoneRect(z).w / 2;
+            z.label = seated ? "Your books" : "Books";
+            z.showEmpty = seated;
             sc.zones.push_back(z);
         }
 
@@ -290,8 +294,12 @@ public:
         } else if (myTurn) {
             const auto chosen = selectedCards(sel, kZoneHand, shown);
             const int target = selectedTarget(sel);
+            int askable = 0;
+            for (int o = 0; o < n; ++o) askable += o != viewer && !hands_[static_cast<size_t>(o)].empty();
             if (chosen.empty()) {
-                sc.prompt = "Your turn: click a card to ask for its rank.";
+                // With several to ask, both steps: the rank, then who.
+                sc.prompt = askable > 1 ? "Your turn: click a card, then choose who to ask."
+                                        : "Your turn: click a card to ask for its rank.";
             } else if (!exactCard() || target < 0) {
                 sc.prompt = "Ask for " + rankPlural(rankOf(chosen[0])) + ": click a player's cards, or press Ask.";
             } else {
@@ -542,9 +550,17 @@ private:
         phase_ = kOver;
         std::ostringstream sum;
         sum << "Game over";
-        if (!allBooks()) sum << (stock_.empty() ? ": the stock has run out." : ": a player has run out of cards.");
+        if (!allBooks()) {
+            std::vector<std::string> out;
+            for (int s = 0; s < seats(); ++s)
+                if (hands_[static_cast<size_t>(s)].empty()) out.push_back(seatName(s));
+            std::string who;
+            for (size_t i = 0; i < out.size(); ++i) who += (i ? (i + 1 == out.size() ? " and " : ", ") : "") + out[i];
+            if (stock_.empty()) sum << ": the stock has run out.";
+            else sum << ": " << who << (out.size() == 1 ? " has" : " have") << " run out of cards.";
+        }
         sum << "\n\n";
-        for (int s : standings()) sum << seatName(s) << ":  " << books(s) << (books(s) == 1 ? " book" : " books") << "\n";
+        for (int s : standings()) sum << seatName(s) << ":  " << countOf(books(s), "book") << "\n";
         sum << "\n" << resultText();
         say(resultText());
         pause(sum.str());

@@ -65,6 +65,15 @@ void sevensTests() {
     CHECK((em->standings() == std::vector<int>{0, 2, 1}));
     CHECK(em->pauseText().find("B: 2 cards left  +2") != std::string::npos);
     CHECK(em->resultText() == "A wins!");
+    const auto rl = em->resultLines();
+    CHECK(rl.size() == 3 && rl[0].score == "0 penalty points" && rl[1].score == "1 penalty point" &&
+          rl[2].score == "2 penalty points");
+    CHECK(em->scene(0, {}).tags[2].line2.find("1 card   1 pt") == 0);
+    // The layout's rows name their suits, and the Sevens' column is in the middle.
+    for (const Zone& z : em->scene(0, {}).zones) {
+        if (z.id == 1) CHECK(z.label == "Clubs" && z.cards.empty() && z.x + kCardW * z.scale / 2 == kScreenW / 2);
+        if (z.id == 4) CHECK(z.label == "Hearts");
+    }
 
     // Three hands: totals carry over, the next hand is dealt.
     Setup three = s;

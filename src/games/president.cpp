@@ -98,9 +98,15 @@ public:
     }
 
     std::string resultText() const override {
-        const int w = standings()[0];
-        return seatName(w) + " wins with " + std::to_string(scores_[static_cast<size_t>(w)]) + " points!";
+        const auto st = standings();
+        const int w = st[0], top = scores_[static_cast<size_t>(w)];
+        const std::string why = handsLimit() == 0 ? " (game to 11)" : handsLimit() > 1 ? " after " + lengthText() : "";
+        if (st.size() > 1 && scores_[static_cast<size_t>(st[1])] == top)
+            return seatName(w) + " wins on the last hand, tied on " + countOf(top, "point") + why + ".";
+        return seatName(w) + " wins with " + countOf(top, "point") + why + "!";
     }
+
+    std::string resultScore(int s) const override { return countOf(scores_[static_cast<size_t>(s)], "point"); }
 
     // ---- Tutorial -----------------------------------------------------------
 
@@ -109,7 +115,9 @@ public:
         std::vector<TutorialNote> t;
         t.push_back({"Welcome to President. The aim is to get rid of all your cards before everyone else. The "
                      "first out becomes President and scores 2 points, the second Vice-President scores 1, and "
-                     "the last one left is the Scum. " + lengthText() + ".",
+                     "the last one left is the Scum. " + (handsLimit() == 0 ? std::string("The first to 11 points wins.")
+                                                          : handsLimit() == 1 ? std::string("This is a one-hand game.")
+                                                                              : "The game lasts " + lengthText() + "."),
                      kPointNothing});
         t.push_back({"These are your cards, sorted from low to high. Suits don't matter, only ranks: 3 is the "
                      "lowest, then 4, 5 ... King, Ace" +
@@ -191,13 +199,16 @@ public:
         for (int s = 0; s < n; ++s) {
             const size_t k = hands_[static_cast<size_t>(s)].size();
             counts[static_cast<size_t>(s)] = static_cast<int>(k);
+            // One short line on every plate, so no plate wraps taller than the
+            // rest: the title once out (in the exchange, last hand's title),
+            // else the cards held; the points; "passed".
             std::string l;
             const int pl = placeNow(s);
-            if (pl >= 0) l = "Out: " + titleName(pl, n);
-            else l = std::to_string(k) + " cards";
-            if (pl < 0 && !titles_.empty()) l += "  (" + titleName(lastPlace(s), n) + ")";
-            l += "  " + std::to_string(scores_[static_cast<size_t>(s)]) + " pts";
-            if (phase_ == kPlaying && passed_[static_cast<size_t>(s)] && !last_.empty() && pl < 0) l += "  - passed";
+            if (pl >= 0) l = titleName(pl, n);
+            else if (phase_ == kExchange && lastPlace(s) >= 0) l = titleName(lastPlace(s), n);
+            else l = countOf(static_cast<long long>(k), "card");
+            l += "  " + countOf(scores_[static_cast<size_t>(s)], "pt");
+            if (phase_ == kPlaying && passed_[static_cast<size_t>(s)] && !last_.empty() && pl < 0) l += "  passed";
             line2[static_cast<size_t>(s)] = l;
         }
         addTable(sc, viewer, n, counts, line2, waitingOn());
@@ -259,8 +270,8 @@ public:
         // Short: with seven players a seat sits next to the sidebar. The
         // points are on the name plates.
         sc.sidebar.push_back("Hand " + std::to_string(handNo_) + "   (" + lengthText() + ")");
-        sc.sidebar.push_back(std::string("Twos ") + (twosHigh() ? "high" : "low") + (jokers() ? ", jokers top" : "") +
-                             (passOut() ? "; pass = out" : ""));
+        sc.sidebar.push_back(std::string("Twos ") + (twosHigh() ? "high" : "low") + (jokers() ? ", jokers top" : ""));
+        if (passOut()) sc.sidebar.push_back("A pass: out until a new lead");
         return sc;
     }
 

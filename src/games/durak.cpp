@@ -125,6 +125,12 @@ public:
         return names + (w.size() == 1 ? " wins" : " win") + (l == 0 ? ", never the fool!" : l == 1 ? ", the fool only once!" : ", the fool " + std::to_string(l) + " times!");
     }
 
+    std::string resultScore(int s) const override {
+        if (dealsLimit() == 1) return s == lastFool_ ? "the fool" : "safe";
+        const int l = losses_[static_cast<size_t>(s)];
+        return l == 0 ? "never the fool" : "the fool " + foolTimes(l);
+    }
+
     // ---- Tutorial -----------------------------------------------------------
 
     std::vector<TutorialNote> tutorialTour(int viewer) const override {
@@ -219,10 +225,12 @@ public:
             counts[static_cast<size_t>(s)] = static_cast<int>(k);
             std::string l;
             if (phase_ == kOver || isOut(s)) l = s == lastFool_ ? "the fool!" : "safe";
-            else l = std::to_string(k) + (k == 1 ? " card" : " cards");
+            else l = countOf(static_cast<long long>(k), "card");
             if (phase_ == kPlaying && s == attacker_) l += " - attacking";
             if (phase_ == kPlaying && s == defender_) l += taking_ ? " - taking" : " - defending";
-            if (dealsLimit() > 1) l += "   fool " + std::to_string(losses_[static_cast<size_t>(s)]) + "x";
+            // Only once it has happened, to keep the plates short.
+            if (dealsLimit() > 1 && losses_[static_cast<size_t>(s)] > 0)
+                l += "   fool " + foolTimes(losses_[static_cast<size_t>(s)]);
             line2[static_cast<size_t>(s)] = l;
         }
         addTable(sc, viewer, n, counts, line2, waitingOn());
@@ -230,31 +238,37 @@ public:
         const bool myTurn = seated && phase_ == kPlaying && viewer == turn_;
         const bool defending = myTurn && viewer == defender_;
 
+        // The piles sit low on the left, clear of a left seat's hand. Each
+        // keeps an outline when empty, so no label floats on bare felt, and
+        // the trump suit stays named once its card is drawn.
+        constexpr float kPilesY = 465;
         Zone stock;
         stock.id = kZoneStock;
         stock.lay = Lay::Pile;
         stock.x = 24;
-        stock.y = 440;
+        stock.y = kPilesY;
+        stock.showEmpty = true;
         const int under = stock_.empty() ? 0 : static_cast<int>(stock_.size()) - 1; // the trump card shows apart
         if (under > 0) stock.cards.push_back(SceneCard{kNoCard, false});
         stock.count = under;
-        stock.label = under > 0 ? "Stock" : "Empty";
+        stock.label = stock_.empty() ? "No stock" : "Stock";
         sc.zones.push_back(stock);
 
         Zone tz;
         tz.id = kZoneTrump;
         tz.lay = Lay::Pile;
         tz.x = 124;
-        tz.y = 440;
+        tz.y = kPilesY;
+        tz.showEmpty = true;
         if (!stock_.empty()) tz.cards.push_back(SceneCard{stock_[0], true});
-        tz.label = "Trumps"; // the suit is in the sidebar
+        tz.label = std::string("Trumps: ") + suitName(trump_);
         sc.zones.push_back(tz);
 
         Zone disc;
         disc.id = kZoneDiscard;
         disc.lay = Lay::Pile;
         disc.x = 224;
-        disc.y = 440;
+        disc.y = kPilesY;
         disc.showEmpty = true;
         if (discards_ > 0) disc.cards.push_back(SceneCard{kNoCard, false});
         disc.count = discards_;
@@ -324,8 +338,8 @@ public:
             sc.sidebar.push_back(seatName(attacker_) + " attacks " + seatName(defender_));
             sc.sidebar.push_back("Cards in this attack: " + std::to_string(table_.size()) + " of " + std::to_string(limit_));
         }
-        sc.sidebar.push_back(std::string(transfers() ? "Passing on (perevodnoy)" : "Throw-in (podkidnoy)") +
-                             (dealsLimit() > 1 ? ", deal " + std::to_string(dealNo_) + " of " + std::to_string(dealsLimit()) : ""));
+        sc.sidebar.push_back(std::string("Variant: ") + (transfers() ? "passing on" : "throw-in"));
+        if (dealsLimit() > 1) sc.sidebar.push_back("Deal " + std::to_string(dealNo_) + " of " + std::to_string(dealsLimit()));
         return sc;
     }
 
@@ -463,6 +477,8 @@ private:
 
     bool transfers() const { return setup_.opt(kOptVariant) == 1; }
     bool neighboursOnly() const { return setup_.opt(kOptThrowIn) == 1; }
+    // "once", "twice", "3 times".
+    static std::string foolTimes(int l) { return l == 1 ? "once" : l == 2 ? "twice" : countOf(l, "time"); }
     int dealsLimit() const {
         const int o = std::clamp(setup_.opt(kOptDeals), 0, 2);
         return o == 0 ? 1 : o == 1 ? 3 : 5;
@@ -615,7 +631,7 @@ private:
                 hands_[static_cast<size_t>(def)].push_back(c);
                 known_[static_cast<size_t>(def)].push_back(c);
             }
-            note(seatName(def) + " picks up " + std::to_string(all.size()) + " cards.");
+            note(seatName(def) + " picks up " + countOf(static_cast<long long>(all.size()), "card") + ".");
             next = -1; // the player left of the defender
         } else {
             discards_ += 2 * static_cast<int>(table_.size());
@@ -717,7 +733,10 @@ private:
         for (size_t i = 0; i < out_.size(); ++i) {
             const int s = out_[i];
             sum << i + 1 << ". " << seatName(s) << (s == fool ? " - the fool" : " - safe");
-            if (dealsLimit() > 1) sum << "   fool " << losses_[static_cast<size_t>(s)] << "x so far";
+            if (dealsLimit() > 1) {
+                const int l = losses_[static_cast<size_t>(s)];
+                sum << "   " << (l == 0 ? "never the fool" : "the fool " + foolTimes(l)) << " so far";
+            }
             sum << "\n";
         }
         if (quiet_) { // a computer player's look-ahead stops at the end of the deal
@@ -726,8 +745,11 @@ private:
         }
         if (dealNo_ >= dealsLimit()) {
             phase_ = kOver;
-            sum << "\n" << resultText();
-            if (dealsLimit() > 1) note(resultText());
+            // One deal: the result is the line at the top already.
+            if (dealsLimit() > 1) {
+                sum << "\n" << resultText();
+                note(resultText());
+            }
             if (!quiet_) pause(sum.str());
             return;
         }

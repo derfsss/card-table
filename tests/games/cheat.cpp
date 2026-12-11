@@ -48,6 +48,41 @@ void cheatTests() {
     CHECK(!m->isLegal({kPlay, 0, {7}}));                           // at least one card
     CHECK(!m->isLegal({kPlay, 0, {7, C(7, kHearts)}}));            // not A's card
     CHECK(m->legalActions(0).size() == 15);                        // 4+6+4+1 sets of cards
+    // The hand is shown by rank (Cheat is about ranks), Aces first.
+    {
+        std::vector<Card> shown;
+        for (const Zone& z : m->scene(0, {}).zones)
+            if (z.id == kZoneHand)
+                for (const SceneCard& c : z.cards) shown.push_back(c.card);
+        CHECK((shown == std::vector<Card>{C(3, kHearts), C(7, kClubs), C(7, kDiamonds), C(kKing, kSpades)}));
+    }
+    // A big hand stays on the screen: the fan draws only the backs that fit.
+    {
+        Position big = p;
+        big.hands = {{C(2, kClubs)}, {}, {C(3, kClubs)}};
+        for (int r = 4; r <= kAce; ++r)
+            for (int su = 0; su < 4; ++su) big.hands[1].push_back(C(r, su));
+        auto bm = shedding::cheatAt(testSetup(g, 3, 1), big);
+        bool seen = false;
+        for (const Zone& z : bm->scene(0, {}).zones)
+            if (z.id == kZoneOpponent + 1) {
+                seen = true;
+                const Rect r = zoneRect(z);
+                CHECK(r.x >= 0 && r.x + r.w <= kScreenW && z.cards.size() < 44);
+            }
+        CHECK(seen);
+        CHECK(bm->scene(0, {}).tags[1].line2 == "44 cards");
+    }
+    // Same, up or down: the first play has only Aces, and the sidebar says a choice comes later.
+    {
+        Setup so = s;
+        so.options[kOptOrder] = 3;
+        Position first = p;
+        first.rank = 0; // the opening play: Aces
+        auto om = shedding::cheatAt(so, first);
+        const auto side = om->scene(0, {}).sidebar;
+        CHECK(std::find(side.begin(), side.end(), "Order: Aces, then a choice") != side.end());
+    }
 
     // A truthful play, challenged: the challenger nearest A's left (B) picks up.
     CHECK(m->apply({kPlay, 0, {7, C(7, kClubs), C(7, kDiamonds)}}));
@@ -161,10 +196,10 @@ void cheatTests() {
     // ---- Clicking: select two cards, Play as Sevens; then Cheat! from B ------------------
     auto k = shedding::cheatAt(s, p);
     std::vector<Pick> sel;
-    k->pick(0, sel, {Pick::CardPick, kZoneHand, 0, -1});
-    k->pick(0, sel, {Pick::CardPick, kZoneHand, 1, -1});
+    k->pick(0, sel, {Pick::CardPick, kZoneHand, 1, -1}); // the two Sevens (shown by rank: 3, 7, 7, K)
+    k->pick(0, sel, {Pick::CardPick, kZoneHand, 2, -1});
     PickResult r = k->pick(0, sel, {Pick::ButtonPick, -1, -1, 10 + 7});
-    CHECK(r.act && r.action.args.size() == 3 && r.action.args[0] == 7);
+    CHECK(r.act && r.action == (Action{kPlay, 0, {7, C(7, kClubs), C(7, kDiamonds)}}));
     CHECK(k->apply(r.action));
     std::vector<Pick> none;
     r = k->pick(1, none, {Pick::ButtonPick, -1, -1, 1});

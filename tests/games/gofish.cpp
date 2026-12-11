@@ -56,6 +56,11 @@ void goFishTests() {
     CHECK(m->waitingOn() == std::vector<int>{0});
     CHECK(handOf(*m, 0).size() == 2); // 3H and KS left
     CHECK(m->scene(0, {}).tags[0].line2 == "2 cards  1 book");
+    // The others see A's books by rank on A's plate; their own as a count.
+    CHECK(m->scene(1, {}).tags[0].line2 == "2 cards  books: 7");
+    CHECK(m->scene(1, {}).tags[2].line2 == "3 cards  no books");
+    // Two to ask: the prompt names both steps.
+    CHECK(m->scene(0, {}).prompt == "Your turn: click a card, then choose who to ask.");
     // A asks C for Kings: Go fish, draws the 4 of Hearts; the turn passes left to B.
     CHECK(m->apply({kAsk, 0, {2, kKing}}));
     CHECK(m->waitingOn() == std::vector<int>{1});
@@ -90,6 +95,7 @@ void goFishTests() {
     auto hm = shedding::goFishAt(s, h1);
     CHECK(hm->apply({kAsk, 0, {1, 5}})); // B gives the last card: B's hand is empty
     CHECK(hm->over());
+    CHECK(hm->pauseText().find("Game over: B has run out of cards.") != std::string::npos);
     // Playing on until all books are made: B draws a new hand instead.
     Setup ab = s;
     ab.options[kOptEnding] = 1;
@@ -107,6 +113,8 @@ void goFishTests() {
     CHECK(wm->apply({kAsk, 0, {1, 5}})); // book of Fives; A's hand is now empty: game over
     CHECK(wm->over());
     CHECK(wm->standings()[0] == 0 && wm->resultText() == "A wins with 1 book!");
+    const auto wl = wm->resultLines();
+    CHECK(wl.size() == 3 && wl[0].score == "1 book" && wl[1].score == "0 books" && wl[1].place == 2 && wl[2].place == 2);
 
     // ---- Asking for an exact card --------------------------------------------------
     Setup ex = s;

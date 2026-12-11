@@ -27,6 +27,14 @@ constexpr int kPending = -1, kNotAsked = -2; // responses_ besides 0 (let go) an
 int rankUp(int r) { return r == kKing ? kAce : r == kAce ? 2 : r + 1; }
 int rankDown(int r) { return r == 2 ? kAce : r == kAce ? kKing : r - 1; }
 
+// The viewer's hand as shown: by rank (Cheat is about ranks), Aces first as
+// in the calling order, then by suit. The stored hand is never reordered.
+std::vector<Card> byRank(std::vector<Card> h) {
+    auto key = [](Card c) { return (rankOf(c) == kAce ? 1 : rankOf(c)) * 4 + suitOf(c); };
+    std::stable_sort(h.begin(), h.end(), [&](Card a, Card b) { return key(a) < key(b); });
+    return h;
+}
+
 class Cheat : public Match {
 public:
     explicit Cheat(const Setup& s) : Match(s) {
@@ -127,6 +135,10 @@ public:
         return Match::resultText();
     }
 
+    std::string resultScore(int s) const override {
+        return countOf(static_cast<long long>(hands_[static_cast<size_t>(s)].size()), "card") + " left";
+    }
+
     // ---- Tutorial -----------------------------------------------------------
 
     std::vector<TutorialNote> tutorialTour(int viewer) const override {
@@ -216,6 +228,17 @@ public:
             line2[static_cast<size_t>(s)] = l;
         }
         addTable(sc, viewer, n, counts, line2, waitingOn());
+        // A big hand (50 cards) would fan off the screen: draw only as many
+        // backs as fit the fan's width, kept centred. The plate gives the count.
+        for (Zone& z : sc.zones) {
+            if (z.id < kZoneOpponent || z.id >= kZoneOpponent + n || z.w <= 0) continue;
+            const float cw = kCardW * z.scale;
+            const size_t fit = static_cast<size_t>((z.w - cw) / 6) + 1;
+            if (z.cards.size() <= fit) continue;
+            const Rect before = zoneRect(z);
+            z.cards.resize(fit);
+            z.x = before.x + before.w / 2 - zoneRect(z).w / 2;
+        }
 
         Zone pile;
         pile.id = kZonePile;
@@ -244,7 +267,7 @@ public:
         std::vector<Card> shown;
         const bool myPlay = seated && phase_ == kPlaying && viewer == turn_;
         if (seated) {
-            shown = sortedHand(hands_[static_cast<size_t>(viewer)]);
+            shown = byRank(hands_[static_cast<size_t>(viewer)]);
             sc.zones.push_back(handZone(shown, nullptr, sel));
         }
 
@@ -275,14 +298,16 @@ public:
         sc.sidebar.push_back("To call next: " + call);
         sc.sidebar.push_back("Pile: " + std::to_string(pile_.size()) + (pile_.size() == 1 ? " card" : " cards"));
         static const char* const orders[] = {"Order: up", "Order: down", "Order: up or down", "Order: same, up or down"};
-        sc.sidebar.push_back(orders[std::clamp(order(), 0, 3)]);
+        // The first play has only one rank to call: say a choice comes later.
+        if (lastClaim_ == 0 && order() >= kUpOrDown) sc.sidebar.push_back("Order: Aces, then a choice");
+        else sc.sidebar.push_back(orders[std::clamp(order(), 0, 3)]);
         return sc;
     }
 
     PickResult pick(int viewer, std::vector<Pick>& sel, const Pick& p) const override {
         PickResult r;
         if (viewer < 0 || viewer >= seats()) return r;
-        const auto shown = sortedHand(hands_[static_cast<size_t>(viewer)]);
+        const auto shown = byRank(hands_[static_cast<size_t>(viewer)]);
         auto act = [&](const Action& a) {
             if (isLegal(a)) {
                 r.act = true;
@@ -429,7 +454,7 @@ private:
         shown_ = played;
         shownClaim_ = lastClaim_;
         say(seatName(lastSeat_) + "'s cards: " + listCards(played) + (truth ? " - the truth!" : " - a lie!"));
-        say(seatName(picker) + " picks up the pile (" + std::to_string(pile_.size()) + " cards).");
+        say(seatName(picker) + " picks up the pile (" + countOf(static_cast<long long>(pile_.size()), "card") + ").");
         shownText_ = seatName(lastSeat_) + (truth ? " told the truth: " : " lied: ") + seatName(picker) + " picks up";
         // Knowledge: everyone saw the turned cards; each knows its own cards
         // from the pile are now with the picker, and the picker sees them all.
@@ -451,7 +476,7 @@ private:
         sum << resultText() << "\n\n";
         for (int s : standings()) {
             const size_t k = hands_[static_cast<size_t>(s)].size();
-            sum << seatName(s) << ":  " << k << (k == 1 ? " card left" : " cards left") << "\n";
+            sum << seatName(s) << ":  " << countOf(static_cast<long long>(k), "card") << " left\n";
         }
         say(resultText());
         pause(sum.str());

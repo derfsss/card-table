@@ -103,6 +103,27 @@ void spiteMaliceTests() {
     four.options[kOptCentre] = 1;
     CHECK(beatlay::spiteMaliceAt(four, t)->isLegal({kPlay, 0, {C(kAce, kHearts), kFromHand, 3}}));
 
+    // ---- The table: both rows of discard piles named; the hand cards that can
+    // go to a centre stack lit on your turn (only in your own view).
+    {
+        auto bm = beatlay::spiteMaliceAt(s, basic());
+        std::string mine, theirs;
+        bool aceLit = false, fiveLit = true;
+        for (const Zone& z : bm->scene(0, {}).zones) {
+            if (z.id == kZoneMyPile) mine = z.label;
+            if (z.id == 30) theirs = z.label;
+            if (z.id == kZoneHand)
+                for (const SceneCard& c : z.cards) {
+                    if (c.card == C(kAce, kHearts)) aceLit = c.glow;
+                    if (c.card == C(5, kDiamonds)) fiveLit = c.glow;
+                }
+        }
+        CHECK(mine == "Your discards" && theirs == "B's discards" && aceLit && !fiveLit);
+        for (const Zone& z : bm->scene(1, {}).zones)
+            if (z.id == kZoneHand)
+                for (const SceneCard& c : z.cards) CHECK(!c.glow); // not B's turn
+    }
+
     // ---- Winning: the last pay-off card -------------------------------------------
     SpitePosition w = basic();
     w.payoff[0] = {C(kAce, kClubs)};
@@ -110,6 +131,8 @@ void spiteMaliceTests() {
     CHECK(wm->apply({kPlay, 0, {C(kAce, kClubs), kFromPayoff, 0}}));
     CHECK(wm->over());
     CHECK(wm->resultText() == "A wins, with 2 cards left on B's pay-off pile!");
+    const auto wl = wm->resultLines();
+    CHECK(wl.size() == 2 && wl[0].score == "0 pay-off cards left" && wl[1].score == "2 pay-off cards left");
     CHECK((wm->standings() == std::vector<int>{0, 1}) && (wm->winners() == std::vector<int>{0}));
 
     // ---- The stock runs out: a draw, or fewer pay-off cards wins ---------------------
@@ -121,6 +144,8 @@ void spiteMaliceTests() {
     CHECK(om->apply({kDiscard, 0, {C(9, kHearts), 0}}));
     CHECK(om->over() && om->resultText() == "A draw: the stock ran out.");
     CHECK(om->winners().size() == 2);
+    const auto ol = om->resultLines();
+    CHECK(ol.size() == 2 && ol[0].place == 1 && ol[1].place == 1); // a draw: equal places
     Setup fw = s;
     fw.options[kOptStockOut] = 1;
     auto fm = beatlay::spiteMaliceAt(fw, o);

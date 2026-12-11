@@ -25,7 +25,8 @@ enum ButtonId { kBtnPass = 1 };
 constexpr int kRowSuit[4] = {kClubs, kDiamonds, kSpades, kHearts};
 constexpr float kRowScale = 0.6f;
 constexpr float kRowStep = kCardW * kRowScale + 6 * kRowScale;
-constexpr float kRowTop = 160, kRowGap = 68;
+// Rows far enough apart for each row's suit label above it.
+constexpr float kRowTop = 165, kRowGap = 84;
 
 class Sevens : public Match {
 public:
@@ -99,7 +100,12 @@ public:
         }
         if (handsLimit() == 1) return seatName(w) + " wins!";
         const int p = scores_[static_cast<size_t>(w)];
-        return seatName(w) + " wins with " + std::to_string(p) + (p == 1 ? " penalty point!" : " penalty points!");
+        return seatName(w) + " wins with the fewest penalty points (" + std::to_string(p) + ") after " + lengthText() + ".";
+    }
+
+    std::string resultScore(int s) const override {
+        const int v = scores_[static_cast<size_t>(s)];
+        return chips() ? scoreText(v) : countOf(v, "penalty point");
     }
 
     // ---- Tutorial -----------------------------------------------------------
@@ -108,7 +114,8 @@ public:
         const int n = seats();
         std::vector<TutorialNote> t;
         t.push_back({"Welcome to Sevens. The aim is to be the first to play all your cards. Everyone plays one card "
-                     "at a time to a shared layout in the middle of the table. " + lengthText() + ".",
+                     "at a time to a shared layout in the middle of the table. " +
+                         (handsLimit() == 1 ? std::string("This is a one-hand game.") : "The game lasts " + lengthText() + "."),
                      kPointNothing});
         t.push_back({"These are your cards, sorted by suit. Cards you can play now are bright; the others are greyed "
                      "out.",
@@ -180,7 +187,7 @@ public:
         for (int s = 0; s < n; ++s) {
             const size_t k = hands_[static_cast<size_t>(s)].size();
             counts[static_cast<size_t>(s)] = static_cast<int>(k);
-            std::string l = std::to_string(k) + (k == 1 ? " card" : " cards");
+            std::string l = countOf(static_cast<long long>(k), "card");
             l += "   " + scoreText(scores_[static_cast<size_t>(s)]);
             if (s == dealer_) l += "   (dealer)";
             line2[static_cast<size_t>(s)] = l;
@@ -195,6 +202,7 @@ public:
             z.scale = kRowScale;
             z.y = kRowTop + kRowGap * static_cast<float>(r);
             z.showEmpty = true;
+            z.label = suitName(suit);
             if (!started(suit)) {
                 z.x = columnX(7);
             } else {
@@ -350,11 +358,11 @@ private:
     }
     std::string lengthText() const {
         const int h = handsLimit();
-        return h == 1 ? "A one-hand game" : std::to_string(h) + " hands";
+        return h == 1 ? "a one-hand game" : std::to_string(h) + " hands";
     }
     std::string scoreText(int v) const {
         if (chips()) return (v > 0 ? "+" : "") + std::to_string(v) + (std::abs(v) == 1 ? " chip" : " chips");
-        return std::to_string(v) + " pts";
+        return countOf(v, "pt");
     }
 
     void note(const std::string& t, int seat = -1) {
@@ -365,7 +373,8 @@ private:
     int ord(Card c) const { return aceHigh() ? rankOf(c) : lowRank(c); }
     Card cardAt(int suit, int o) const { return makeCard(suit, o == 1 ? kAce : o); }
     int minOrd() const { return aceHigh() ? 2 : 1; }
-    float columnX(int o) const { return kScreenW / 2 - 13 * kRowStep / 2 + static_cast<float>(o - minOrd()) * kRowStep; }
+    // The Sevens' column in the middle of the table.
+    float columnX(int o) const { return kScreenW / 2 - kCardW * kRowScale / 2 + static_cast<float>(o - 7) * kRowStep; }
     bool started(int suit) const { return lo_[static_cast<size_t>(suit)] != 0; }
     bool layoutEmpty() const {
         for (int s = 0; s < 4; ++s)
@@ -445,15 +454,15 @@ private:
         if (chips()) {
             scores_[static_cast<size_t>(winner)] += pot_ + take;
             sum << seatName(winner) << " takes the pot of " << pot_ << " and " << take << " for cards left.\n\n";
-            note(seatName(winner) + " takes the pot (" + std::to_string(pot_) + ") and " + std::to_string(take) +
-                 " chips for the cards left.");
+            note(seatName(winner) + " takes the pot (" + countOf(pot_, "chip") + ") and " + countOf(take, "chip") +
+                 " for the cards left.");
             pot_ = 0;
         } else {
             sum << "\n";
         }
         for (int s = 0; s < n; ++s) {
             const int left = lastLeft_[static_cast<size_t>(s)];
-            sum << seatName(s) << ": " << left << (left == 1 ? " card left" : " cards left");
+            sum << seatName(s) << ": " << countOf(left, "card") << " left";
             if (!chips()) sum << "  +" << (s == winner ? 0 : left);
             sum << "   total " << scoreText(scores_[static_cast<size_t>(s)]) << "\n";
         }
