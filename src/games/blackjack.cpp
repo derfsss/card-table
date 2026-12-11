@@ -29,6 +29,7 @@ constexpr int kBets[] = {10, 20, 50, 100, 200, 500}; // all even, so 3 to 2 and 
 constexpr int kBetCount = 6;
 constexpr int kMinBet = 10;
 constexpr int kMaxHands = 4; // splitting to at most four hands
+constexpr float kMyHandsLeft = 470, kMyHandsRight = 1080; // the viewer's hands (the log is to the right)
 
 template <class T> T& at(std::vector<T>& v, int i) { return v[static_cast<size_t>(i)]; }
 template <class T> const T& at(const std::vector<T>& v, int i) { return v[static_cast<size_t>(i)]; }
@@ -58,6 +59,13 @@ std::string totalText(const std::vector<Card>& cs) {
     const Total t = totalOf(cs);
     if (t.value > 21) return "bust";
     return (t.soft && t.value < 21 ? "soft " : "") + std::to_string(t.value);
+}
+
+// "Queen, 6, Ace": the ranks of a hand, for the round summary.
+std::string rankList(const std::vector<Card>& cs) {
+    std::string s;
+    for (Card c : cs) s += (s.empty() ? "" : ", ") + std::string(rankName(rankOf(c)));
+    return s;
 }
 
 struct Hand {
@@ -152,6 +160,7 @@ public:
     }
 
     std::vector<int> standings() const override { return chips::standingsByChips(chips_, outOrder_); }
+    std::string resultScore(int s) const override { return chipsText(at(chips_, s)) + (at(out_, s) ? " (out)" : ""); }
     std::string resultText() const override {
         if (seats() == 1) {
             const int c = at(chips_, 0);
@@ -270,12 +279,15 @@ public:
             SceneCard c;
             if (i == 1 && !holeShown_) c = SceneCard{kNoCard, false};
             else c.card = dealer_[i];
+            c.dim = phase_ == kBetting; // last round's cards, greyed like the seats'
             d.cards.push_back(c);
         }
         const int dn = std::max(1, static_cast<int>(dealer_.size()));
         d.x = kScreenW / 2 - (dn * kCardW + (dn - 1) * 6) / 2;
         d.y = 120;
         if (dealer_.empty()) d.label = "Dealer";
+        else if (phase_ == kBetting)
+            d.label = "Last round: dealer " + (isNatural(dealer_) ? std::string("blackjack") : totalText(dealer_));
         else if (holeShown_) d.label = "Dealer: " + (isNatural(dealer_) ? std::string("blackjack") : totalText(dealer_));
         else d.label = "Dealer shows " + std::string(upValue() == 11 ? "an Ace" : std::to_string(upValue()));
         sc.zones.push_back(d);
@@ -309,9 +321,10 @@ public:
             float cx, y;
             float tagX, tagY;
             if (me) {
+                // The plate at the left of the hands, which start beside it.
                 cx = kScreenW / 2;
                 y = 590;
-                tagX = 200;
+                tagX = kMyHandsLeft - 90;
                 tagY = 640;
             } else {
                 const auto p = otherPlace(s, view);
@@ -322,8 +335,9 @@ public:
             }
             const auto& hs = at(hands_, s);
             const int k = std::max(1, static_cast<int>(hs.size()));
-            // The viewer's hands keep clear of the name plate at the bottom left.
-            const float slot = me ? std::min(340.0f, 700.0f / static_cast<float>(k)) : std::min(200.0f, 440.0f / static_cast<float>(k));
+            // The viewer's hands run right from beside the name plate, clear of the log.
+            const float slot = me ? std::min(340.0f, (kMyHandsRight - kMyHandsLeft) / static_cast<float>(k))
+                                  : std::min(200.0f, 440.0f / static_cast<float>(k));
             const float handW = slot - (me ? 24 : 10);
             for (int h = 0; h < k; ++h) {
                 Zone z;
@@ -347,9 +361,11 @@ public:
                 float step = cardW * 0.62f;
                 if (nc > 1) step = std::min(step, (handW - cardW) / static_cast<float>(nc - 1));
                 const float width = cardW + step * static_cast<float>(nc - 1);
-                const float left = cx - slot * static_cast<float>(k) / 2 + slot * static_cast<float>(h);
-                z.x = left + (slot - width) / 2;
+                const float left = me ? kMyHandsLeft + slot * static_cast<float>(h)
+                                      : cx - slot * static_cast<float>(k) / 2 + slot * static_cast<float>(h);
+                z.x = me ? left : left + (slot - width) / 2;
                 z.y = y;
+                z.w = width; // the label centres over the cards
                 z.label = boxLabel(s, h, hand, viewer);
                 sc.zones.push_back(z);
             }
@@ -394,8 +410,12 @@ public:
         case kPlaying:
             if (myTurn) {
                 const Hand& h = *myHand(viewer);
-                sc.prompt = std::string(at(hands_, viewer).size() > 1 ? "Hand " + std::to_string(handIdx_ + 1) + ": " : "") + "you have " +
-                            totalText(h.cards) + " against the dealer's " + shortUp() + ". Hit or stand?";
+                sc.prompt = std::string(at(hands_, viewer).size() > 1 ? "Hand " + std::to_string(handIdx_ + 1) + ": you have " : "You have ") +
+                            totalText(h.cards) + " against the dealer's " + shortUp() + ". " +
+                            (mayDouble(viewer) && maySplit(viewer) ? "Hit, stand, double or split?"
+                             : mayDouble(viewer)                   ? "Hit, stand or double?"
+                             : maySplit(viewer)                    ? "Hit, stand or split?"
+                                                                   : "Hit or stand?");
                 sc.buttons.push_back({kBtnHit, "Hit"});
                 sc.buttons.push_back({kBtnStand, "Stand"});
                 sc.buttons.push_back({kBtnDouble, "Double", mayDouble(viewer)});
@@ -408,9 +428,11 @@ public:
         }
 
         sc.sidebar.push_back("Round " + std::to_string(std::min(round_, rounds())) + " of " + std::to_string(rounds()));
-        sc.sidebar.push_back(std::to_string(packs()) + (packs() == 1 ? " pack" : " packs") + "; dealer " +
-                             (hitsSoft17() ? "hits" : "stands on") + " soft 17");
-        sc.sidebar.push_back(std::string("Blackjack pays 3 to 2") + (insuranceOn() ? "; insurance 2 to 1" : ""));
+        // Short lines, so none wraps mid-phrase.
+        sc.sidebar.push_back(countOf(packs(), "pack") + " in the shoe");
+        sc.sidebar.push_back(std::string("Dealer ") + (hitsSoft17() ? "hits" : "stands on") + " soft 17");
+        sc.sidebar.push_back("Blackjack pays 3 to 2");
+        if (insuranceOn()) sc.sidebar.push_back("Insurance pays 2 to 1");
         sc.sidebar.push_back("Bets " + std::to_string(kMinBet) + " to " + std::to_string(kBets[kBetCount - 1]));
         if (n > 1) {
             sc.sidebar.push_back("");
@@ -653,7 +675,7 @@ private:
     std::pair<float, float> otherPlace(int s, int viewer) const {
         const int n = seats();
         const int rel = ((s - viewer) % n + n) % n; // 1 .. n-1
-        static const float pos[4][2] = {{310, 380}, {340, 225}, {940, 225}, {970, 380}};
+        static const float pos[4][2] = {{310, 365}, {340, 215}, {940, 215}, {970, 365}}; // the lower ones clear of the buttons
         static const int pick1[] = {0}, pick2[] = {0, 3}, pick3[] = {0, 1, 3}, pick4[] = {0, 1, 2, 3};
         static const int* const picks[] = {pick1, pick1, pick2, pick3, pick4};
         const int others = n - 1;
@@ -815,8 +837,11 @@ private:
         const bool dealerBJ = isNatural(dealer_);
         std::ostringstream sum;
         sum << "Round " << round_ << " of " << rounds() << "\n\n";
-        sum << "Dealer: " << listCards(dealer_) << " - " << (dealerBJ ? std::string("blackjack") : dt.value > 21 ? "bust" : std::to_string(dt.value))
+        // A line a hand: the ranks (suits don't count), the total, the result.
+        sum << "Dealer: " << rankList(dealer_) << " = " << (dealerBJ ? std::string("blackjack") : dt.value > 21 ? "bust" : std::to_string(dt.value))
             << "\n\n";
+        std::vector<std::string> lines(static_cast<size_t>(n)); // each seat's hands and insurance
+        std::vector<int> merged(static_cast<size_t>(n), 0);      // one hand, no insurance: chips on the same line
         for (int s = 0; s < n; ++s) {
             auto& hs = at(hands_, s);
             if (hs.empty()) continue;
@@ -852,16 +877,23 @@ private:
                 }
                 h.settled = h.done = true;
                 if (!paid) say(seatName(s) + (hs.size() > 1 ? " (hand " + std::to_string(i + 1) + ")" : "") + ": " + what + ".");
-                sum << seatName(s) << (hs.size() > 1 ? " hand " + std::to_string(i + 1) : "") << ": " << listCards(h.cards) << " - " << what
-                    << "\n";
+                at(lines, s) += seatName(s) + (hs.size() > 1 ? " hand " + std::to_string(i + 1) : "") + ": " + rankList(h.cards) +
+                                " = " + what + (hs.size() > 1 ? ".\n" : ".");
             }
-            if (at(insurance_, s) > 0) sum << seatName(s) << ": insurance " << (dealerBJ ? "wins " + std::to_string(at(insurance_, s) * 2) : "loses " + std::to_string(at(insurance_, s))) << "\n";
+            if (at(insurance_, s) > 0)
+                at(lines, s) += (hs.size() > 1 ? "" : "\n") + seatName(s) + ": insurance " +
+                                (dealerBJ ? "wins " + std::to_string(at(insurance_, s) * 2) : "loses " + std::to_string(at(insurance_, s))) +
+                                ".\n";
+            else if (hs.size() == 1)
+                at(merged, s) = 1;
         }
-        sum << "\n";
         for (int s = 0; s < n; ++s) {
             if (at(out_, s)) continue;
             const int net = at(net_, s);
-            sum << seatName(s) << ": " << (net > 0 ? "+" : "") << net << "   now " << at(chips_, s) << "\n";
+            if (at(merged, s)) sum << at(lines, s) << " Now " << chipsText(at(chips_, s)) << ".\n";
+            else
+                sum << at(lines, s) << seatName(s) << ": " << (net > 0 ? "+" : "") << net << " in all, now " << chipsText(at(chips_, s))
+                    << ".\n";
             if (at(chips_, s) < kMinBet) {
                 at(out_, s) = true;
                 outOrder_.push_back(s);

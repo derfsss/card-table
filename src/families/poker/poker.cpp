@@ -156,11 +156,11 @@ int bestOmaha(const std::vector<Card>& hole, const std::vector<Card>& board) {
     return omahaValue(hole.data(), static_cast<int>(hole.size()), board.data(), static_cast<int>(board.size()));
 }
 
-int scoringCards(const std::vector<Card>& hole, const std::vector<Card>& board, bool omaha,
-                 const std::vector<int>& others, std::vector<Card>& lit, std::vector<Card>& rest) {
-    std::vector<Card> all = hole;
-    all.insert(all.end(), board.begin(), board.end());
-    const int n = static_cast<int>(all.size()), nh = static_cast<int>(hole.size());
+int scoringCards(const std::vector<Card>& own, const std::vector<Card>& shared, bool omaha, std::vector<Card>& lit,
+                 std::vector<Card>& rest, int& ownUsed) {
+    std::vector<Card> all = own;
+    all.insert(all.end(), shared.begin(), shared.end());
+    const int n = static_cast<int>(all.size()), nh = static_cast<int>(own.size());
     // The best five (every card when there are five or fewer).
     std::vector<int> best;
     int v = -1;
@@ -189,46 +189,35 @@ int scoringCards(const std::vector<Card>& hole, const std::vector<Card>& board, 
             v = handValue(all.data(), std::min(n, 8));
         }
     }
-    std::vector<Card> five;
-    for (int i : best) five.push_back(all[static_cast<size_t>(i)]);
-    // Sets of a rank first (bigger sets first), then by rank; a wheel's Ace last.
+    // Within each group: sets of a rank first (bigger sets first), then by
+    // rank; a wheel's Ace last.
     int count[15] = {0};
-    for (Card c : five) ++count[rankOf(c)];
+    for (int i : best) ++count[rankOf(all[static_cast<size_t>(i)])];
     const int cat = categoryOf(v);
     const bool wheel = (cat == kStraight || cat == kStraightFlush) && rankAt(v, 0) == 5;
     auto key = [&](Card c) { return wheel && rankOf(c) == kAce ? 1 : rankOf(c); };
-    std::stable_sort(five.begin(), five.end(), [&](Card a, Card b) {
-        if (count[rankOf(a)] != count[rankOf(b)]) return count[rankOf(a)] > count[rankOf(b)];
-        return key(a) > key(b);
-    });
-    // The cards that make the rank, then the tie-breakers after them (kickers).
-    int made = 5, ties = 0; // cards that make the rank; tie-breakers they fill
-    switch (cat) {
-    case kHigh: made = 1, ties = 1; break;
-    case kPair: made = 2, ties = 1; break;
-    case kTwoPair: made = 4, ties = 2; break;
-    case kTrips: made = 3, ties = 1; break;
-    case kQuads: made = 4, ties = 1; break;
-    default: break;
+    auto order = [&](std::vector<Card>& cs) {
+        std::stable_sort(cs.begin(), cs.end(), [&](Card a, Card b) {
+            if (count[rankOf(a)] != count[rankOf(b)]) return count[rankOf(a)] > count[rankOf(b)];
+            return key(a) > key(b);
+        });
+    };
+    std::vector<Card> mine, theirs, mineLeft, theirsLeft;
+    for (int i = 0; i < n; ++i) {
+        const bool used = std::find(best.begin(), best.end(), i) != best.end();
+        const Card c = all[static_cast<size_t>(i)];
+        (i < nh ? (used ? mine : mineLeft) : (used ? theirs : theirsLeft)).push_back(c);
     }
-    made = std::min(made, static_cast<int>(five.size()));
-    const int kickers = static_cast<int>(five.size()) - made;
-    // Kickers count when another shown hand is level up to them.
-    int need = 0;
-    for (int w : others) {
-        if (categoryOf(w) != cat) continue;
-        int i = 0;
-        while (i < 5 && rankAt(v, i) == rankAt(w, i)) ++i;
-        if (i >= ties) need = std::max(need, i - ties + 1);
-    }
-    need = std::min(need, kickers);
-    lit.assign(five.begin(), five.begin() + made + need);
-    rest.assign(five.begin() + made + need, five.end());
-    std::vector<Card> unused;
-    for (int i = 0; i < n; ++i)
-        if (std::find(best.begin(), best.end(), i) == best.end()) unused.push_back(all[static_cast<size_t>(i)]);
-    std::stable_sort(unused.begin(), unused.end(), [](Card a, Card b) { return rankOf(a) > rankOf(b); });
-    rest.insert(rest.end(), unused.begin(), unused.end());
+    order(mine);
+    order(theirs);
+    auto byRank = [](Card a, Card b) { return rankOf(a) > rankOf(b); };
+    std::stable_sort(mineLeft.begin(), mineLeft.end(), byRank);
+    std::stable_sort(theirsLeft.begin(), theirsLeft.end(), byRank);
+    ownUsed = static_cast<int>(mine.size());
+    lit = mine;
+    lit.insert(lit.end(), theirs.begin(), theirs.end());
+    rest = mineLeft;
+    rest.insert(rest.end(), theirsLeft.begin(), theirsLeft.end());
     return v;
 }
 
@@ -318,7 +307,23 @@ PokerMatch::PokerMatch(const Setup& s, Betting b, int startChips) : Match(s), be
     betWhenActed_.assign(n, 0);
     shown_.assign(n, 0);
     out_.assign(n, 0);
+    outHand_.assign(n, 0);
     winners_.assign(n, 0);
+}
+
+std::string PokerMatch::resultText() const {
+    std::string t = chips::resultByChips(*this, chips_, outOrder_);
+    int alive = 0;
+    for (int s = 0; s < seats(); ++s) alive += !at(out_, s);
+    if (alive <= 1) t += " Everyone else is out of chips.";
+    else if (handsLimit() && handNo_ >= handsLimit()) t += " All " + std::to_string(handsLimit()) + " hands are played.";
+    return t;
+}
+
+std::string PokerMatch::resultScore(int s) const {
+    if (at(out_, s) && at(chips_, s) == 0)
+        return at(outHand_, s) > 0 ? "out in hand " + std::to_string(at(outHand_, s)) : "out";
+    return chipsText(at(chips_, s));
 }
 
 std::vector<int> PokerMatch::waitingOn() const {
@@ -690,21 +695,25 @@ void PokerMatch::showdown() {
         if (result.empty()) result = names + (win.size() == 1 ? " won " : " split ") + std::to_string(amount);
     }
     lastResult_ = result;
-    // The box shows each hand's cards: the ones that score first and lit.
+    // The box shows each hand's cards: the five that play lit (own cards
+    // first), then the ones not used.
     std::vector<PauseRow> rows;
     if (!quiet_)
         for (int s : order) {
-            std::vector<int> others;
-            for (int o : order)
-                if (o != s) others.push_back(at(value, o));
             PauseRow r;
             r.name = seatName(s);
-            scoringCards(shownCards(s), board_, omahaRule(), others, r.lit, r.rest);
+            std::vector<Card> own, shared;
+            showdownGroups(s, own, shared);
+            int ownUsed = 0;
+            scoringCards(own, shared, omahaRule(), r.lit, r.rest, ownUsed);
             r.text = handName(at(value, s));
+            if (showdownCounts() && !shared.empty())
+                r.text += " (" + std::to_string(ownUsed) + "+" + std::to_string(static_cast<int>(r.lit.size()) - ownUsed) + ")";
             r.win = at(winners_, s) != 0;
             rows.push_back(std::move(r));
         }
-    endHand(sum, "Hand " + std::to_string(handNo_) + ": the showdown", std::move(rows));
+    const std::string key = showdownKey();
+    endHand(sum, "Hand " + std::to_string(handNo_) + ": the showdown" + (key.empty() ? "" : "\n" + key), std::move(rows));
 }
 
 void PokerMatch::endHand(std::ostringstream& sum, const std::string& head, std::vector<PauseRow> rows) {
@@ -723,6 +732,7 @@ void PokerMatch::endHand(std::ostringstream& sum, const std::string& head, std::
     std::stable_sort(bust.begin(), bust.end(), [&](int a, int b) { return at(startStack_, a) < at(startStack_, b); });
     for (int s : bust) {
         at(out_, s) = 1;
+        at(outHand_, s) = handNo_;
         outOrder_.push_back(s);
         note(seatName(s) + " has no chips left and is out.");
         sum << seatName(s) << " is out.\n";
@@ -770,30 +780,43 @@ void PokerMatch::addBetting(Scene& sc, int viewer) const {
         return;
     }
     const int toCall = currentBet_ - at(committed_, viewer);
+    const bool bet = currentBet_ == 0 && !bringInDue_;
+    const bool complete = bringInDue_ || noFullBet_;
+    const auto raises = raiseChoices(viewer);
+    // The prompt names exactly the buttons given.
+    int completeTo = 0;
+    for (const auto& [id, to] : raises)
+        if (complete && id != kBtnAllIn && to == minRaiseTo()) completeTo = to;
+    std::string raiseWord;
+    if (!raises.empty()) {
+        if (completeTo) raiseWord = "complete to a full bet of " + std::to_string(completeTo) + (raises.size() > 1 ? " or more" : "");
+        else raiseWord = bet ? "bet" : "raise";
+    }
     if (bringInDue_) {
         const int c = std::min(bringIn_, at(chips_, viewer));
-        sc.prompt = "You have the lowest card showing: bring in for " + std::to_string(c) + ", or complete the bet?";
+        sc.prompt = "You have the lowest card showing: bring in for " + std::to_string(c) +
+                    (raiseWord.empty() ? "." : ", or " + raiseWord + "?");
         sc.buttons.push_back({kBtnBringIn, "Bring in " + std::to_string(c)});
     } else if (toCall > 0) {
         const int c = std::min(toCall, at(chips_, viewer));
-        sc.prompt = std::string(c < toCall ? "All in to call: " : "") + std::to_string(c) + " to call. Fold, call or raise?";
+        sc.prompt = std::string(c < toCall ? "All in to call: " : "") + std::to_string(c) + " to call" +
+                    (noFullBet_ ? " (the bring-in)" : "") + ". " +
+                    (raiseWord.empty() ? "Fold or call?" : "Fold, call or " + raiseWord + "?");
         sc.buttons.push_back({kBtnFold, "Fold"});
         sc.buttons.push_back({kBtnCall, c == at(chips_, viewer) ? "Call " + std::to_string(c) + " (all in)" : "Call " + std::to_string(c)});
     } else {
-        sc.prompt = "Nothing to call. Check or bet?";
+        sc.prompt = raiseWord.empty() ? "Nothing to call: check." : "Nothing to call. Check or " + raiseWord + "?";
         sc.buttons.push_back({kBtnCheck, "Check"});
     }
-    const bool bet = currentBet_ == 0 && !bringInDue_;
-    const bool complete = bringInDue_ || noFullBet_;
-    for (const auto& [id, to] : raiseChoices(viewer)) {
+    for (const auto& [id, to] : raises) {
         std::string label;
         const std::string amt = std::to_string(to);
-        if (complete && id != kBtnAllIn && to == minRaiseTo()) label = "Complete to " + amt;
+        if (to == completeTo && id != kBtnAllIn) label = "Complete to " + amt;
         else if (id == kBtnMin) label = bet ? "Bet " + amt : betting_ == kFixedLimit ? "Raise to " + amt : "Min raise to " + amt;
         else if (id == kBtnBig) label = "Big bet " + amt;
-        else if (id == kBtnHalf) label = "Half pot: " + amt;
-        else if (id == kBtnPot) label = "Pot: " + amt;
-        else label = "All in: " + amt;
+        else if (id == kBtnHalf) label = "Half pot " + amt;
+        else if (id == kBtnPot) label = "Pot " + amt;
+        else label = "All in " + amt;
         sc.buttons.push_back({id, label});
     }
 }

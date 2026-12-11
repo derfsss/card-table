@@ -67,6 +67,8 @@ void blackjackTests() {
         auto m = at(ni, {C(10, kSpades), C(kAce, kHearts), C(kQueen, kSpades), C(6, kClubs), C(4, kClubs)});
         CHECK(bet(*m, 0, 100));
         CHECK(m->legalActions(0).size() == 3); // hit, stand, double (no pair of ranks)
+        // The Hit / Stand step: the prompt names the buttons that work.
+        CHECK(m->scene(0, {}).prompt == "You have 20 against the dealer's Ace of Hearts. Hit, stand or double?");
         CHECK(!m->isLegal({kSplit, 0, {}}));   // ten and Queen: not a pair
         CHECK(m->apply({kStand, 0, {}}));
         CHECK(chipsOf(*m, 0) == 1100); // 20 beats the dealer's soft 17
@@ -75,7 +77,15 @@ void blackjackTests() {
         auto h = at(h17, {C(10, kSpades), C(kAce, kHearts), C(kQueen, kSpades), C(6, kClubs), C(4, kClubs)});
         CHECK(bet(*h, 0, 100) && h->apply({kStand, 0, {}}));
         CHECK(chipsOf(*h, 0) == 900); // the dealer hits soft 17 and makes 21
-        CHECK(h->pauseText().find("Dealer: Ace of Hearts, 6 of Clubs and 4 of Clubs - 21") != std::string::npos);
+        CHECK(h->pauseText().find("Dealer: Ace, 6, 4 = 21") != std::string::npos);
+        CHECK(h->pauseText().find("A: 10, Queen = 20, loses 100. Now 900 chips.") != std::string::npos);
+        // The next bets: the dealer's old cards are greyed, like the seats', and labelled.
+        for (const Zone& z : h->scene(0, {}).zones)
+            if (z.label.rfind("Last round", 0) == 0) {
+                CHECK(z.label == "Last round: dealer 21");
+                for (const SceneCard& c : z.cards) CHECK(c.dim);
+            }
+        CHECK(sceneText(h->scene(0, {})).find("Last round: dealer 21") != std::string::npos);
     }
 
     // ---- Double: twice the bet and one card ----------------------------------------
@@ -192,6 +202,9 @@ void blackjackTests() {
         }
         CHECK(m->over());
         CHECK(!m->resultText().empty());
+        const auto lines = m->resultLines();
+        CHECK(lines.size() == 2 && lines[1].score == "0 chips (out)");
+        CHECK(lines[0].score.find(" chips") != std::string::npos);
     }
 }
 

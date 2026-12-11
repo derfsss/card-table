@@ -140,8 +140,10 @@ public:
                 d.id = kZoneHand;
                 u.id = kZoneShowing;
                 d.lay = u.lay = Lay::Row;
-                d.label = "Face down";
-                u.label = "Showing";
+                if (!cs.empty()) { // no labels over an empty place
+                    d.label = "Face down";
+                    u.label = "Showing";
+                }
                 for (size_t i = 0; i < cs.size(); ++i) {
                     SceneCard k;
                     k.card = cs[i];
@@ -196,7 +198,9 @@ public:
                     }
                     z.cards.push_back(k);
                 }
-            const float w = kCardW * 0.6f * (1 + 6 * 0.62f);
+            // Centred over the name plate, as wide as the cards held.
+            const int k = std::max(1, static_cast<int>(z.cards.size()));
+            const float w = kCardW * 0.6f * (1 + static_cast<float>(k - 1) * 0.62f);
             z.x = x - w / 2;
             z.y = y - 30;
             z.w = w;
@@ -251,6 +255,19 @@ protected:
     void roundOver() override { endStreet(); }
     void newHand() override { startHand(nullptr); }
     int showdownValue(int s) const override { return bestOf(at(holes_, s), board_); }
+    // Face down, then face up (with the shared card, if there is one).
+    void showdownGroups(int s, std::vector<Card>& own, std::vector<Card>& shared) const override {
+        own.clear();
+        shared = upCards(s);
+        for (size_t i = 0; i < at(holes_, s).size(); ++i)
+            if (!at(up_, s)[i]) own.push_back(at(holes_, s)[i]);
+        shared.insert(shared.end(), board_.begin(), board_.end());
+    }
+    std::string showdownKey() const override {
+        return "Lit: the five cards that play, face-down ones first, then face-up; (2+3) means two down and "
+               "three up.";
+    }
+    bool showdownCounts() const override { return true; }
     std::string nextHandNote() const override {
         if (risingEvery() && (handNo_ - 1) % risingEvery() == 0 && handNo_ > 1)
             return "\nThe stakes double: ante " + std::to_string(anteAmount()) + ", bets " + std::to_string(smallBet()) + " / " +
@@ -400,9 +417,9 @@ private:
         for (int i = 1; i <= seats(); ++i) {
             const int s = (button_ + i) % seats();
             if (!inHand(s) || !at(up_, s).back()) continue;
-            l += (l.empty() ? "" : ", ") + seatName(s) + " " + shortName(at(holes_, s).back());
+            l += (l.empty() ? "" : ", ") + seatName(s) + (l.empty() ? " gets the " : " the ") + cardName(at(holes_, s).back());
         }
-        if (!l.empty()) note(std::string(kStreetName[street_]) + ": " + l + ".");
+        if (!l.empty()) note(std::string(kStreetName[street_]) + ", face up: " + l + ".");
     }
 
     void endStreet() {

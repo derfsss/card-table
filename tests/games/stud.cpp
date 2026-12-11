@@ -61,8 +61,17 @@ void studTests() {
         CHECK(m->isLegal({kBringIn, 1, {}}) && !m->isLegal({kCheck, 1, {}}) && !m->isLegal({kFold, 1, {}}));
         CHECK(raises(*m, 1) == std::vector<int>{40}); // or complete the bet
         CHECK(!m->isLegal({kRaise, 1, {30}}));
+        CHECK(m->scene(1, {}).prompt == "You have the lowest card showing: bring in for 20, or complete to a full bet of 40?");
         CHECK(m->apply({kBringIn, 1, {}}));
+        CHECK(m->scene(2, {}).prompt == "20 to call (the bring-in). Fold, call or complete to a full bet of 40?");
+        // The cards showing are named in full in the log.
+        bool named = false;
+        for (const LogLine& l : m->log())
+            named = named || l.text == "Third street, face up: B gets the 2 of Clubs, C the 9 of Diamonds, A the 2 of Hearts."
+;
+        CHECK(named);
         // C may call the bring-in, complete to 40 or fold.
+
         CHECK(m->isLegal({kCall, 2, {}}) && m->isLegal({kFold, 2, {}}) && raises(*m, 2) == std::vector<int>{40});
         CHECK(m->apply({kRaise, 2, {40}}));
         CHECK(m->log().back().text == "C completes the bet to 40.");
@@ -115,9 +124,10 @@ void studTests() {
         CHECK(m->waitingOn() == std::vector<int>{1}); // the King showing is lower than the Ace
         checkDown(*m);
         const std::string t = pauseAll(*m);
-        // The shared card is in every row; four Aces need no kicker against four Kings.
-        CHECK(t.find("A: [AS AH AD AC] 9H 3S 2S - four Aces *") != std::string::npos);
-        CHECK(t.find("B: [KS KH KD KC] 9H 3C 2C - four Kings\n") != std::string::npos);
+        // The shared card is in every row, with the face-up cards; face-down ones first.
+        CHECK(t.find("A: [AS AH AD AC 9H] 3S 2S - four Aces (2+3) *") != std::string::npos);
+        CHECK(t.find("B: [KS KH KD KC 9H] 3C 2C - four Kings (2+3)\n") != std::string::npos);
+
         CHECK(t.find("A wins the pot") != std::string::npos && t.find("four Aces") != std::string::npos);
         bool said = false;
         for (const LogLine& l : m->log()) said = said || l.text.find("one shared card") != std::string::npos;
