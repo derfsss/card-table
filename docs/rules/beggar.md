@@ -60,8 +60,7 @@ cards wins when the game stops.
   the debt. If that is the player who is owed (always so with two players),
   they take the pile.
 - **Looking at your pile:** nobody may look at their own pile. Card Table
-  shows you the top card of yours, the next one you will turn. With no
-  decisions to make, it changes nothing.
+  keeps yours face down too, so you see each card only as you turn it.
 
 ## Playing in Card Table
 

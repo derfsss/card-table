@@ -78,11 +78,12 @@ Zone pileZone(int id, const std::vector<Card>& pile, bool ownerViews, const Pile
     z.label = label;
     z.showEmpty = true;
     z.target = true;
-    // Only the top card matters for drawing: a stack of face-down cards with
-    // the top one (last in the zone) face up for its owner.
+    // Only the top card matters for drawing: a stack of face-down cards. The
+    // top one (last in the zone) is face down for its owner too: you see a
+    // card only when you turn it.
     if (!pile.empty()) {
         if (pile.size() > 1) z.cards.push_back(SceneCard{kNoCard, false});
-        z.cards.push_back(ownerViews ? SceneCard{pile.front(), true} : SceneCard{kNoCard, false});
+        z.cards.push_back(SceneCard{ownerViews ? pile.front() : kNoCard, false});
     }
     z.count = static_cast<int>(pile.size());
     return z;

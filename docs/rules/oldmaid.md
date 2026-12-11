@@ -60,7 +60,8 @@ the order they went out, and the loser last.
   rank this makes no difference to the play.
 - **Arranging your hand:** in real play you may arrange the cards you
   offer. In Card Table a card you draw goes into your hand at a random
-  place, and nobody but you sees the order.
+  place, and nobody sees the order, you included (your hand is shown
+  sorted).
 - **Putting down pairs** is done for you, as soon as you hold one.
 
 ## Playing in Card Table

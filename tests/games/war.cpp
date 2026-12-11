@@ -139,7 +139,8 @@ void warTests() {
         CHECK(st.games == 6 && st.unfinished == 0);
     }
 
-    // Clicking: the Turn button or your own pile; only the owner sees its top card.
+    // Clicking: the Turn button or your own pile. Every pile is drawn face
+    // down, its owner's too (only the owner's scene holds the top card's value).
     auto cm = family::warAt(s, p);
     std::vector<Pick> sel;
     CHECK(!cm->pick(0, sel, {Pick::ZonePick, kZonePile + 1, -1, -1}).act);
@@ -149,7 +150,7 @@ void warTests() {
     for (const Zone& z : cm->scene(1, {}).zones)
         if (z.id == kZonePile) CHECK(z.cards.back().card == kNoCard);
     for (const Zone& z : cm->scene(0, {}).zones)
-        if (z.id == kZonePile) CHECK(z.cards.back().card == C(kKing, kClubs));
+        if (z.id == kZonePile) CHECK(z.cards.back().card == C(kKing, kClubs) && !z.cards.back().up);
 }
 
 } // namespace

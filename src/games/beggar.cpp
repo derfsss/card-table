@@ -117,8 +117,8 @@ public:
         t.push_back({"Welcome to Beggar My Neighbour. There are no choices to make: you take turns turning the top "
                      "card of your pile onto the centre, and whoever ends up with all the cards wins.",
                      kPointNothing});
-        t.push_back({"This is your pile, face down. Card Table shows you its top card, the next one you will turn. "
-                     "Press Turn (or click the pile) to turn it.",
+        t.push_back({"This is your pile, face down: nobody may look at their own cards before they turn them. "
+                     "Press Turn (or click the pile) to turn the top card.",
                      kZonePile + v});
         t.push_back({"This is " + seatName(o) + "'s pile.", kZonePile + o});
         t.push_back({"Cards are turned onto the centre pile. Twos to Tens are ordinary. When someone turns an Ace, "
@@ -138,26 +138,18 @@ public:
     std::string tutorialHelp(int seat) const override {
         if (phase_ == kOver) return resultText();
         if (seat != turn_) return "Waiting for " + seatName(turn_) + " to turn a card.";
-        // About the card you are about to turn (Card Table shows you it).
-        const Card top = pile(seat).empty() ? kNoCard : pile(seat).front();
-        const int pay = top == kNoCard ? 0 : payFor(top);
+        // The card is face down until it is turned, so the tip doesn't name
+        // it: it says what happens either way, and who would pay.
         const int next = nextHolder(seat);
         const std::string payer = next < 0 ? std::string("the next player") : seatName(next);
-        std::string t = "Your turn: press Turn to turn the top card of your pile";
-        t += top == kNoCard ? ". " : ", the " + cardName(top) + ". ";
-        if (owed_ > 0) {
-            t += "You are paying " + seatName(payee_) + " for the " + cardName(payCard_) + ": " + countOf(owed_, "more card") + ". ";
-            if (pay > 0)
-                t += "Your " + std::string(rankName(rankOf(top))) + " stops the payment: " + payer + " must pay you " + std::to_string(pay) + ".";
-            else
-                t += "An ordinary card counts towards the payment. Turn an Ace or court card and the payment stops: then " +
-                     payer + " must pay you.";
-        } else if (pay > 0) {
-            t += "Nobody owes anything, and your " + std::string(rankName(rankOf(top))) + " must be paid for: " + payer + " must pay you " +
-                 std::to_string(pay) + ".";
-        } else {
-            t += "Nobody owes anything, and it is an ordinary card, so it just goes on the centre pile.";
-        }
+        std::string t = "Your turn: press Turn to turn the top card of your pile. ";
+        if (owed_ > 0)
+            t += "You are paying " + seatName(payee_) + " for the " + cardName(payCard_) + ": " + countOf(owed_, "more card") +
+                 ". An ordinary card counts towards the payment; an Ace or court card stops it, and then " + payer +
+                 " must pay you instead.";
+        else
+            t += "Nobody owes anything. If you turn an Ace or court card, " + payer +
+                 " must pay you for it (Ace 4, King 3, Queen 2, Jack 1); any other card just goes on the centre pile.";
         return t;
     }
 

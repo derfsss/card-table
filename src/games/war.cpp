@@ -116,8 +116,8 @@ public:
         t.push_back({"Welcome to War. There are no choices to make: everyone turns their top card at the same time, "
                      "and the highest card takes them all. Whoever ends up with every card wins.",
                      kPointNothing});
-        t.push_back({"This is your pile, face down. Card Table shows you its top card, the next one you will turn. "
-                     "Press Turn (or click the pile) to turn it.",
+        t.push_back({"This is your pile, face down: nobody may look at their own cards before they turn them. "
+                     "Press Turn (or click the pile) to turn the top card.",
                      kZonePile + v});
         t.push_back({"This is " + seatName(o) + "'s pile.", kZonePile + o});
         t.push_back({"The cards you turn go here. Aces are high, then King, Queen, Jack, 10 down to 2; suits don't "
@@ -136,9 +136,7 @@ public:
     std::string tutorialHelp(int seat) const override {
         if (phase_ == kOver) return resultText();
         if (!mustTurn(seat)) return "Waiting for the others to turn their cards.";
-        std::string t = "Press Turn to turn the top card of your pile";
-        if (!pile(seat).empty() && !war_) t += " (the " + cardName(pile(seat).front()) + ")";
-        t += ". ";
+        std::string t = "Press Turn to turn the top card of your pile. ";
         if (war_)
             t += std::string("This is a war: you put ") + (threeDown() ? "three cards" : "one card") +
                  " face down and the next face up, and the highest of the new face-up cards wins everything on the table.";

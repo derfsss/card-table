@@ -48,8 +48,9 @@ void beggarTests() {
                {C(6, kClubs), C(kJack, kDiamonds), C(3, kClubs), C(7, kSpades), C(kKing, kHearts), C(9, kHearts)}};
     p.turn = 0;
     auto m = family::beggarAt(s, p);
-    // The tutorial tip is about the card you are about to turn: here a Queen, for 2.
-    CHECK(m->tutorialHelp(0).find("your Queen must be paid for: B must pay you 2.") != std::string::npos);
+    // The tutorial tip doesn't name the face-down card; it says who would pay.
+    CHECK(m->tutorialHelp(0).find("Queen of Hearts") == std::string::npos);
+    CHECK(m->tutorialHelp(0).find("If you turn an Ace or court card, B must pay you") != std::string::npos);
     CHECK(m->apply({kTurn, 0, {}}));             // A: Queen, B owes 2
     CHECK(m->waitingOn() == std::vector<int>{1});
     CHECK(m->apply({kTurn, 1, {}}));             // B: 6 (1 more)
@@ -137,11 +138,12 @@ void beggarTests() {
     CHECK(cm->pick(0, sel, {Pick::ZonePick, kZonePile, -1, -1}).act);
     const PickResult r = cm->pick(0, sel, {Pick::ButtonPick, -1, -1, kBtnTurn});
     CHECK(r.act && r.action == (Action{kTurn, 0, {}}));
-    // Only the owner sees the top card of a pile.
+    // Every pile is drawn face down, its owner's too (only the owner's scene
+    // holds the top card's value).
     for (const Zone& z : cm->scene(1, {}).zones)
         if (z.id == kZonePile) CHECK(z.cards.back().card == kNoCard);
     for (const Zone& z : cm->scene(0, {}).zones)
-        if (z.id == kZonePile) CHECK(z.cards.back().card == C(kQueen, kHearts));
+        if (z.id == kZonePile) CHECK(z.cards.back().card == C(kQueen, kHearts) && !z.cards.back().up);
 }
 
 } // namespace
