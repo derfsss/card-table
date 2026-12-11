@@ -2,7 +2,6 @@
 // centre pile; an Ace or court card must be paid for, and whoever played the
 // last one takes the pile. No decisions: the person presses Turn.
 #include <algorithm>
-#include <sstream>
 
 #include "cards/table.hpp"
 #include "families/familygames/familygames.hpp"
@@ -96,9 +95,17 @@ public:
 
     std::string resultText() const override {
         const auto w = winners();
-        if (w.size() > 1) return family::listNames(*this, w) + " tie with " + cardCount(static_cast<int>(pile(w[0]).size())) + "!";
-        if (stopped_) return seatName(w[0]) + " wins with " + cardCount(static_cast<int>(pile(w[0]).size())) + "!";
+        const std::string after = " after " + countOf(turned_, "card") + " turned";
+        if (w.size() > 1) return family::listNames(*this, w) + " tie with " + cardCount(static_cast<int>(pile(w[0]).size())) + after + "!";
+        if (stopped_) return seatName(w[0]) + " wins with " + cardCount(static_cast<int>(pile(w[0]).size())) + after + "!";
         return seatName(w[0]) + " wins all the cards!";
+    }
+
+    // Cards held; a player who ran out says when ("went out 2nd").
+    std::string resultScore(int s) const override {
+        const auto it = std::find(out_.begin(), out_.end(), s);
+        if (it == out_.end()) return cardCount(static_cast<int>(pile(s).size()));
+        return family::wentOut(static_cast<int>(it - out_.begin()) + 1);
     }
 
     // ---- Tutorial -----------------------------------------------------------
@@ -131,16 +138,26 @@ public:
     std::string tutorialHelp(int seat) const override {
         if (phase_ == kOver) return resultText();
         if (seat != turn_) return "Waiting for " + seatName(turn_) + " to turn a card.";
+        // About the card you are about to turn (Card Table shows you it).
+        const Card top = pile(seat).empty() ? kNoCard : pile(seat).front();
+        const int pay = top == kNoCard ? 0 : payFor(top);
+        const int next = nextHolder(seat);
+        const std::string payer = next < 0 ? std::string("the next player") : seatName(next);
         std::string t = "Your turn: press Turn to turn the top card of your pile";
-        if (!pile(seat).empty()) t += " (the " + cardName(pile(seat).front()) + ")";
-        t += ". ";
-        if (owed_ > 0)
-            t += "You are paying " + seatName(payee_) + " for the " + cardName(payCard_) + ": " + std::to_string(owed_) +
-                 (owed_ == 1 ? " more card" : " more cards") +
-                 ". Turn an Ace or court card and the payment stops: then the next player must pay you.";
-        else
-            t += "Nobody owes anything, so this card just goes on the centre pile - unless it is an Ace or court card, "
-                 "which the next player must pay for.";
+        t += top == kNoCard ? ". " : ", the " + cardName(top) + ". ";
+        if (owed_ > 0) {
+            t += "You are paying " + seatName(payee_) + " for the " + cardName(payCard_) + ": " + countOf(owed_, "more card") + ". ";
+            if (pay > 0)
+                t += "Your " + std::string(rankName(rankOf(top))) + " stops the payment: " + payer + " must pay you " + std::to_string(pay) + ".";
+            else
+                t += "An ordinary card counts towards the payment. Turn an Ace or court card and the payment stops: then " +
+                     payer + " must pay you.";
+        } else if (pay > 0) {
+            t += "Nobody owes anything, and your " + std::string(rankName(rankOf(top))) + " must be paid for: " + payer + " must pay you " +
+                 std::to_string(pay) + ".";
+        } else {
+            t += "Nobody owes anything, and it is an ordinary card, so it just goes on the centre pile.";
+        }
         return t;
     }
 
@@ -160,8 +177,7 @@ public:
         for (int s = 0; s < n; ++s) {
             const family::PileSpot sp = family::pileSpot(s, viewer, n);
             const bool out = std::find(out_.begin(), out_.end(), s) != out_.end();
-            sc.zones.push_back(family::pileZone(kZonePile + s, pile(s), s == viewer, sp,
-                                                s == viewer ? "Your pile" : ""));
+            sc.zones.push_back(family::pileZone(kZonePile + s, pile(s), s == viewer, sp, s == viewer ? "Your pile" : ""));
             SeatTag t;
             t.seat = s;
             t.x = sp.tx;
@@ -361,6 +377,8 @@ private:
         if (left <= 1) finish(false);
     }
 
+    // No end-of-hand box: the result box gives the cards each player holds
+    // and why the game ended.
     void finish(bool stopped) {
         phase_ = kOver;
         stopped_ = stopped;
@@ -374,17 +392,8 @@ private:
                     break;
                 }
         }
-        std::ostringstream sum;
-        sum << "Game over";
-        if (stopped) sum << " after " << turned_ << " cards: the most cards wins.";
-        sum << "\n\n";
-        for (int s : standings()) {
-            const bool out = std::find(out_.begin(), out_.end(), s) != out_.end();
-            sum << seatName(s) << ":  " << (out ? "out" : cardCount(static_cast<int>(pile(s).size()))) << "\n";
-        }
-        sum << "\n" << resultText();
+        if (stopped) say("The game stops after " + countOf(turned_, "card") + " turned: the most cards wins.");
         say(resultText());
-        pause(sum.str());
     }
 };
 

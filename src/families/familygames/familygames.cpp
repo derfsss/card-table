@@ -15,7 +15,13 @@ std::string listNames(const Match& m, const std::vector<int>& seats) {
     return s;
 }
 
-std::string cardCount(int n) { return std::to_string(n) + (n == 1 ? " card" : " cards"); }
+std::string cardCount(int n) { return countOf(n, "card"); }
+
+std::string wentOut(int order) {
+    const int t = order % 100;
+    const char* end = t >= 11 && t <= 13 ? "th" : order % 10 == 1 ? "st" : order % 10 == 2 ? "nd" : order % 10 == 3 ? "rd" : "th";
+    return "went out " + std::to_string(order) + end;
+}
 
 PileSpot pileSpot(int seat, int viewer, int seats) {
     const SeatPlace sp = seatPlace(seat, viewer < 0 ? 0 : viewer, seats);

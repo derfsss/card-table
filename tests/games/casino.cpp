@@ -121,6 +121,7 @@ void casinoTests() {
     CHECK(em->over());
     // A: 3 cards (most cards 3), the 10 of Spades (most spades 1), Big Casino 2.
     CHECK(em->resultText() == "A wins with 6 points!");
+    CHECK(em->resultLines()[0].score == "6 points");
     Setup sw = one;
     sw.options[kOptSweeps] = 1;
     auto sm = family::casinoAt(sw, e);
@@ -141,6 +142,13 @@ void casinoTests() {
     CHECK(fm->apply({kTrail, 3, {C(6, kHearts)}}));
     CHECK(fm->over());
     CHECK(fm->winners() == (std::vector<int>{0, 2}));
+    // The result box shows the two sides, the winners first.
+    {
+        const auto rl = fm->resultLines();
+        CHECK(rl.size() == 2 && rl[0].place == 1 && rl[1].place == 2);
+        CHECK(rl[0].who == "A and C" && rl[1].who == "B and D");
+        CHECK(rl[0].score == "6 points");
+    }
 
     // ---- Clicking: a hand card, table cards, then Take or Build ------------------------
     auto cm = family::casinoAt(s, p);

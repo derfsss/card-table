@@ -101,7 +101,7 @@ void warTests() {
     turnAll(*dm);
     turnAll(*dm);
     CHECK(dm->over() && dm->winners() == (std::vector<int>{0, 1}));
-    CHECK(dm->resultText() == "A draw between A and B!");
+    CHECK(dm->resultText() == "A draw between A and B: nobody can finish the war.");
 
     // Three players: everyone takes part in a war, not only the tied two.
     Setup s3 = testSetup(g, 3, 1);
@@ -124,6 +124,11 @@ void warTests() {
     CHECK(bm->over());
     const auto st = bm->standings();
     CHECK(pileCount(*bm, st[0]) >= pileCount(*bm, st[1]));
+    // The result box gives each player's cards, and the text says why it stopped.
+    CHECK(bm->resultLines()[0].score == std::to_string(pileCount(*bm, st[0])) + " cards");
+    CHECK(bm->resultText().find("after 100 battles") != std::string::npos);
+    // Running out: the result box says who went out when.
+    CHECK(sm->resultLines().size() == 2 && sm->resultLines()[1].score == "went out 1st");
 
     // The options with three and four players (the soak's option sweep uses two).
     {

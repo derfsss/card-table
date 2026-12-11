@@ -133,8 +133,11 @@ the defaults below.
   greyed. When none fits, press **Go**. The cards of the current count are
   shown in the middle; what each player has played stays in front of them.
 - **The show:** each count is written in the log and in the summary at the
-  end of the hand, item by item: the fifteens (with the cards that make
-  them), pairs, runs, flush and nob.
+  end of the hand, item by item: the fifteens (with the ranks that make
+  them), pairs, runs, flush and nob. The summary shows each hand and the
+  crib as cards.
+- A player who pegs out with points to spare is shown at the target (121
+  or 61), as on the board.
 - The sidebar shows the dealer, the starter, the count and the scores.
 
 ## Computer players

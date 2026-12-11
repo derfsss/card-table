@@ -16,6 +16,8 @@ std::string listCards(const std::vector<Card>& cs);
 std::string listNames(const Match& m, const std::vector<int>& seats);
 // "1 card", "2 cards".
 std::string cardCount(int n);
+// The result box's score for a player who went out: "went out 1st", "went out 2nd".
+std::string wentOut(int order);
 
 // A position set up by hand, for tests. Each game uses the fields it needs.
 struct Position {

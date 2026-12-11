@@ -102,6 +102,13 @@ public:
         return seatName(loser_) + " is left with the " + card + " and loses!";
     }
 
+    // The result box: the order the others went out, and who held the odd card.
+    std::string resultScore(int s) const override {
+        if (s == loser_) return (holderWins() ? "held the " : "left with the ") + oddName();
+        const auto it = std::find(out_.begin(), out_.end(), s);
+        return it == out_.end() ? std::string() : family::wentOut(static_cast<int>(it - out_.begin()) + 1);
+    }
+
     // ---- Tutorial -----------------------------------------------------------
 
     std::vector<TutorialNote> tutorialTour(int viewer) const override {
@@ -200,8 +207,11 @@ public:
         sc.zones.push_back(pairs);
 
         if (seated) {
-            // In the order it is held (and offered face down to the next player).
-            const auto& shown = hands_[static_cast<size_t>(viewer)];
+            // Sorted by rank for the viewer only: the order it is held in (and
+            // offered face down to the next player) stays as it is. Nobody
+            // clicks their own hand, so the shown order needs no mapping back.
+            std::vector<Card> shown = sortedHand(hands_[static_cast<size_t>(viewer)]);
+            std::stable_sort(shown.begin(), shown.end(), [](Card a, Card b) { return rankOf(a) < rankOf(b); });
             Zone h = handZone(shown, nullptr, sel);
             for (size_t i = 0; i < shown.size(); ++i) h.cards[i].glow = shown[i] == lastDrawn_ && lastDrawer_ == viewer;
             sc.zones.push_back(h);
@@ -215,7 +225,7 @@ public:
         sc.sidebar.push_back(std::string("Pairs: ") + (colourPairs() ? "same rank and colour" : "same rank"));
         sc.sidebar.push_back(std::string("Its holder ") + (holderWins() ? "wins" : "loses"));
         sc.sidebar.push_back("Pairs down: " + std::to_string(pairCount_));
-        if (!out_.empty()) sc.sidebar.push_back("Safe: " + family::listNames(*this, out_));
+        // Who is safe is on their name plates.
         return sc;
     }
 

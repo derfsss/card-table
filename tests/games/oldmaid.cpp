@@ -67,6 +67,13 @@ void oldMaidTests() {
     CHECK(m->apply({kDraw, 1, {0}}));
     CHECK(handOf(*m, 0).empty() && handOf(*m, 1).size() == 2);
     CHECK(m->scene(2, {}).tags[0].line2 == "Safe");
+    // Your hand is shown sorted by rank (the order held is unchanged).
+    {
+        Position q;
+        q.hands = {{C(9, kClubs), C(kKing, kHearts), C(5, kSpades)}, {C(2, kClubs)}, {C(3, kClubs)}};
+        auto qm = family::oldMaidAt(s, q);
+        CHECK(handOf(*qm, 0) == (std::vector<Card>{C(5, kSpades), C(9, kClubs), C(kKing, kHearts)}));
+    }
     // C draws from B (A is out, so B is the nearest holder on C's right).
     CHECK(m->waitingOn() == std::vector<int>{2});
     CHECK(m->legalActions(2).size() == 2);
@@ -85,6 +92,7 @@ void oldMaidTests() {
     CHECK(em->standings() == (std::vector<int>{0, 1}));
     CHECK(em->winners() == std::vector<int>{0});
     CHECK(em->resultText() == "B is left with the Old Maid and loses!");
+    CHECK(em->resultLines()[0].score == "went out 1st" && em->resultLines()[1].score == "left with the Old Maid");
     // Reversed: the holder wins.
     Setup rv = s2;
     rv.options[kOptResult] = 1;

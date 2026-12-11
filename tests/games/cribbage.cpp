@@ -21,6 +21,7 @@ using namespace ct;
 namespace {
 
 enum { kDiscard = 0, kCut = 1, kPlay = 2, kGo = 3, kClaim = 4 };
+enum { kZPlay = 3, kZPlayed = 10 };
 
 // "5H", "10C", "AS", "JD"
 Card C(const std::string& s) {
@@ -147,11 +148,30 @@ void cribTests() {
     {
         auto m = deal(testSetup(g, 2, 5), 1,
                       {H({"KC", "QD", "AH", "2H", "5S", "5D"}), H({"KH", "10D", "9S", "8S", "4C", "7C"})}, C("3D"));
+        // Before any card is played: the play's label sits over its empty
+        // slot, and "Played" isn't shown over nothing.
+        for (const Zone& z : m->scene(0, {}).zones) {
+            if (z.id == kZPlay) CHECK(z.cards.empty() && z.w == 72 && z.label == "The play");
+            if (z.id == kZPlayed) CHECK(z.cards.empty() && z.label.empty());
+        }
+        for (const SeatTag& t : m->scene(0, {}).tags)
+            CHECK(t.line2 == (t.seat == 1 ? "Score 0 (dealer)" : "Score 0"));
         hand1(*m);
+        for (const Zone& z : m->scene(0, {}).zones)
+            if (z.id == kZPlayed) CHECK(z.cards.size() == 4 && z.label == "Played");
         play(*m, 1, "8S"); // last card, then the show
         CHECK(cribtest::score(*m, 0) == 7);
         CHECK(cribtest::score(*m, 1) == 5 + 3 + 12);
         CHECK(m->pauseId() == 1);
+        // The end-of-hand box: the hands counted as rows of cards, then how each scored.
+        {
+            const auto& rows = m->pauseRows();
+            CHECK(rows.size() == 3);
+            CHECK(rows.size() == 3 && rows[0].name == "A's hand" && rows[0].rest.size() == 4 && rows[0].text == "7 points");
+            CHECK(rows.size() == 3 && rows[2].name == "B's crib" && rows[2].text == "12 points");
+            CHECK(m->pauseText().find("The starter: the 3 of Diamonds") != std::string::npos);
+            CHECK(m->pauseAfter().find("A's hand: ") != std::string::npos);
+        }
         if (std::getenv("CRIB_DUMP")) {
             for (const LogLine& l : m->log()) std::printf("  log%s: %s\n", l.seat < 0 ? "" : l.seat ? " (B)" : " (A)", l.text.c_str());
             std::printf("  pause:\n%s\n", m->pauseText().c_str());
