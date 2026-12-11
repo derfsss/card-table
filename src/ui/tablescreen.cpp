@@ -1402,7 +1402,7 @@ bool TableScreen::frame(double dt) {
 std::string TableScreen::auditPhase() const {
     if (coverFor_ >= 0 && !showPause_) return "pass-the-screen cover";
     if (showMenu_) return "menu";
-    if (showPause_) return "end-of-hand box";
+    if (showPause_) return peek_ ? "end-of-hand box, looking at the table" : "end-of-hand box";
     if (m_->over() && !resultShown_) return "result box";
     if (showRules_) return "How to play";
     return tutorial_ ? "tutorial, playing" : "playing";

@@ -487,6 +487,7 @@ void App::auditStep() {
                     auditResultShot_ = -1;
                     auditTurnShots_ = 0;
                     auditPauseShot_ = false;
+                    auditPeekShot_ = false;
                     return false;
                 }
                 if (!table_) return true;
@@ -506,6 +507,10 @@ void App::auditStep() {
                     (phase == "end-of-hand box" || phase == "pass-the-screen cover")) {
                     auditPauseShot_ = true;
                     auditShotName_ = stem + (phase == "end-of-hand box" ? "-pause.bmp" : "-cover.bmp");
+                }
+                if (auditPictures && phase == "end-of-hand box, looking at the table" && !auditPeekShot_) {
+                    auditPeekShot_ = true;
+                    auditShotName_ = stem + "-peek.bmp";
                 }
                 if (auditPictures && phase == "result box" && auditResultShot_ != k - 1) {
                     if (auditResultShot_ < 0) auditShotName_ = stem + "-result.bmp";
