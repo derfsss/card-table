@@ -203,6 +203,17 @@ struct GameInfo {
     std::vector<int> tutorialOptions{};
 };
 
+// "1 card", "3 cards"; many: the plural when it isn't one + "s".
+std::string countOf(long long n, const std::string& one, const std::string& many = "");
+
+// A line of the result box: its place (equal places share one), who (a
+// seat's name, or a side's names), their final score ("520 points", may
+// be empty).
+struct ResultLine {
+    int place = 1;
+    std::string who, score;
+};
+
 class Match {
 public:
     virtual ~Match() = default;
@@ -221,6 +232,12 @@ public:
     // who won, for the result screen.
     virtual std::vector<int> standings() const = 0;
     virtual std::string resultText() const;
+    // The result box's lines, best first. Default: standings(), a seat a
+    // line, with resultScore(). Partnership games give a line a side
+    // (resultSides()).
+    virtual std::vector<ResultLine> resultLines() const;
+    // A seat's final score for the result box ("102 points", "2470 chips").
+    virtual std::string resultScore(int) const { return {}; }
     // Every seat that won: the first in standings(), or in partnership games
     // the whole winning side (each override says so).
     virtual std::vector<int> winners() const {
@@ -287,6 +304,9 @@ protected:
     virtual void doApply(const Action& a) = 0;
     virtual void hideFrom(int seat, tabletop::Rng& rng) = 0;
     void say(const std::string& text, int seat = -1) { log_.push_back({seat, text}); }
+    // Result lines for sides, best first: each side's seats and its score.
+    // Sides with the same score share a place.
+    std::vector<ResultLine> resultSides(const std::vector<std::pair<std::vector<int>, std::string>>& sides) const;
     // The table behind the box is kept as it is now, or as it was at
     // holdTable() for a game that deals the next hand before pausing.
     void pause(const std::string& text, std::vector<PauseRow> rows = {}, const std::string& after = "") {

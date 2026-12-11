@@ -106,6 +106,7 @@ private:
     int coverFor_ = -1;      // hot-seat: waiting for this seat to take the screen
     int lastShownPause_ = 0; // pauseId already shown
     bool showPause_ = false;
+    bool peek_ = false; // the end-of-hand box put aside to look at the table
     bool skipping_ = false; // playing the rest out at once (Skip to the end)
     std::string pauseText_, pauseAfter_;
     std::vector<PauseRow> pauseRows_;
@@ -135,6 +136,7 @@ private:
     std::string rulesText_;
 #ifdef CARDTABLE_TEXT_AUDIT
     int auditHeld_ = 0, auditFrames_ = 0, auditEnd_ = 0;
+    bool auditPeeked_ = false; // the first end-of-hand box put aside once
     bool auditPress(); // true once a box has been up a frame
     void auditHuman(); // the person's move, made by the computer
     bool auditFrame(); // the end of a frame; true: leave the table

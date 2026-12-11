@@ -150,8 +150,15 @@ bool TableScreen::drawTutorial(const Scene& sc, bool myTurn, bool overlay) {
         text += asciiText(m_->tutorialHelp(viewer_));
         if (!suggestion_.empty()) text += "\n\nSuggestion: " + suggestion_;
     } else {
+        // The latest move this seat may see; the explanation comes with the
+        // next turn.
         title = "Watching";
-        text = "The others are playing. Each move is explained as it happens.";
+        std::string last;
+        for (size_t i = m_->log().size(); i-- > 0 && last.empty();) {
+            const LogLine& l = m_->log()[i];
+            if (l.seat < 0 || l.seat == viewer_) last = asciiText(l.text);
+        }
+        text = last.empty() ? "The others are playing." : "Just now: " + last;
     }
     // The box: where it covers least of the table (never what it points
     // at), top right first; it stays put while its place is as good as any.
@@ -543,8 +550,10 @@ int TableScreen::drawPause(double dt) {
 int TableScreen::pauseButtons(float y, float h) {
     auto& g = app_.gfx;
     auto& in = app_.in;
-    // Continue always in the middle; Skip beside it once only computers play on.
+    // Continue always in the middle; Look at table to its left (3: the box
+    // is put aside); Skip to its right once only computers play on.
     if (g.button(in, kScreenW / 2 - 80, y, 160, h, "Continue") || in.enter || summaryClosesItself()) return 1;
+    if (g.button(in, kScreenW / 2 - 300, y, 200, h, "Look at table")) return 3;
     if (onlyComputersLeft() && g.button(in, kScreenW / 2 + 100, y, 200, h, "Skip to the end")) return 2;
     return 0;
 }
@@ -1291,11 +1300,23 @@ bool TableScreen::frame(double dt) {
             flush();
             return false;
         }
+    } else if (showPause_ && peek_) {
+        // The box put aside: the finished hand, and a way back.
+        const std::string back = "Back to the scores";
+        const float bw2 = g.textWidth(back, Font::Small) + 30;
+        if (g.button(in, kScreenW / 2 - bw2 / 2, 4, bw2, 24, back, true, true, Font::Small) || in.enter || in.escape ||
+            auditPress())
+            peek_ = false;
     } else if (showPause_) {
         int closed = drawPause(dt);
         if (!closed && auditPress()) closed = 1;
+        if (closed == 3) {
+            peek_ = true;
+            closed = 0;
+        }
         if (closed) {
             showPause_ = false;
+            peek_ = false;
             pauseTable_.reset();
             if (closed == 2) skipping_ = true;
             aiWait_ = aiDelay(app_.settings.aiSpeed);
@@ -1312,10 +1333,15 @@ bool TableScreen::frame(double dt) {
         const std::string result = asciiText(m_->resultText());
         const float maxW = kScreenW - 120;
         const float tw = g.textWidth(result, Font::Big);
-        const float bw = std::clamp(tw + 80, 560.0f, maxW);
         // 290 high, from y 200; taller (and higher) for a long result or many
-        // players, so every place is listed.
-        const auto st = solo ? std::vector<int>{} : m_->standings();
+        // players, so every place is listed; wide enough for the places too.
+        const auto st = solo ? std::vector<ResultLine>{} : m_->resultLines();
+        float linesW = 0;
+        for (const ResultLine& l : st)
+            linesW = std::max(linesW, g.textWidth("=" + std::to_string(l.place) + ".", Font::Normal) + 12 +
+                                          g.textWidth(asciiText(l.who), Font::Normal) + 40 +
+                                          g.textWidth(asciiText(l.score), Font::Normal));
+        const float bw = std::clamp(std::max(tw + 80, linesW + 80), 560.0f, maxW);
         const float titleH = tw <= bw - 60 ? 60 : g.textWrapped(result, 0, 0, bw - 60, kGold, Font::Big, false) + 38;
         const float rowsH = 24 * static_cast<float>(st.size());
         const float bh = std::max(290.0f, 30 + titleH + rowsH + 16 + 40 + 20);
@@ -1328,18 +1354,29 @@ bool TableScreen::frame(double dt) {
             g.textWrapped(result, kScreenW / 2 - (bw - 60) / 2, by + 22, bw - 60, kGold, Font::Big);
         }
         if (!solo) {
-            // A column of places (right-aligned) and one of names (left-aligned),
-            // centred together.
-            float numW = 0, nameW = 0;
-            for (size_t i = 0; i < st.size(); ++i) {
-                numW = std::max(numW, g.textWidth(std::to_string(i + 1) + ".", Font::Normal));
-                nameW = std::max(nameW, g.textWidth(asciiText(m_->seatName(st[i])), Font::Normal));
+            // Columns: places (right-aligned), who (left-aligned), scores
+            // (right-aligned), centred together; who is shortened to fit.
+            float numW = 0, nameW = 0, scoreW = 0;
+            for (const ResultLine& l : st) {
+                numW = std::max(numW, g.textWidth(std::to_string(l.place) + ".", Font::Normal));
+                nameW = std::max(nameW, g.textWidth(asciiText(l.who), Font::Normal));
+                scoreW = std::max(scoreW, g.textWidth(asciiText(l.score), Font::Normal));
             }
-            const float colGap = 12, lx = kScreenW / 2 - (numW + colGap + nameW) / 2;
+            const float colGap = 12, scoreGap = scoreW > 0 ? 40 : 0;
+            nameW = std::min(nameW, bw - 60 - numW - colGap - scoreGap - scoreW);
+            const float lx = kScreenW / 2 - (numW + colGap + nameW + scoreGap + scoreW) / 2;
             for (size_t i = 0; i < st.size(); ++i, ry += 24) {
-                const std::string num = std::to_string(i + 1) + ".";
-                g.text(num, lx + numW - g.textWidth(num, Font::Normal), ry, kText, Font::Normal);
-                g.text(asciiText(m_->seatName(st[i])), lx + numW + colGap, ry, kText, Font::Normal);
+                const ResultLine& l = st[i];
+                const std::string num = std::to_string(l.place) + ".";
+                const bool shared = (i > 0 && st[i - 1].place == l.place) || (i + 1 < st.size() && st[i + 1].place == l.place);
+                const Color c = l.place == 1 ? kGold : kText;
+                g.text(shared ? "=" + num : num, lx + numW - g.textWidth(shared ? "=" + num : num, Font::Normal), ry, c,
+                       Font::Normal);
+                Font f = Font::Normal;
+                g.text(fitNames(asciiText(l.who), nameW, f, false), lx + numW + colGap, ry, c, f);
+                const std::string sc = asciiText(l.score);
+                const float sx = lx + numW + colGap + nameW + scoreGap + scoreW;
+                g.text(sc, sx - g.textWidth(sc, Font::Normal), ry, c, Font::Normal);
             }
         }
         const float btnY = by + bh - 60;
@@ -1398,6 +1435,10 @@ void TableScreen::auditHuman() {
 bool TableScreen::auditFrame() {
     if (!auditAuto) return false;
     ++auditFrames_;
+    if (showPause_ && !auditPeeked_ && auditHeld_ == 1) {
+        peek_ = true; // "Look at table", then back
+        auditPeeked_ = true;
+    }
     const GameInfo* info = findGame(m_->setup().game);
     if (auditFrames_ == 3 && info && info->solo) showInfo_ = true;
     if (auditFrames_ == 5) showRules_ = true;

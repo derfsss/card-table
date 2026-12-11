@@ -38,6 +38,31 @@ std::string Match::resultText() const {
     return seatName(st[0]) + " wins!";
 }
 
+std::string countOf(long long n, const std::string& one, const std::string& many) {
+    return std::to_string(n) + " " + (n == 1 || n == -1 ? one : many.empty() ? one + "s" : many);
+}
+
+std::vector<ResultLine> Match::resultLines() const {
+    std::vector<std::pair<std::vector<int>, std::string>> rows;
+    for (int s : standings()) rows.push_back({{s}, resultScore(s)});
+    return resultSides(rows);
+}
+
+std::vector<ResultLine> Match::resultSides(const std::vector<std::pair<std::vector<int>, std::string>>& sides) const {
+    std::vector<ResultLine> out;
+    for (size_t i = 0; i < sides.size(); ++i) {
+        ResultLine l;
+        const auto& seatsOf = sides[i].first;
+        for (size_t k = 0; k < seatsOf.size(); ++k)
+            l.who += (k == 0 ? "" : k + 1 == seatsOf.size() ? " and " : ", ") + seatName(seatsOf[k]);
+        l.score = sides[i].second;
+        // Equal scores share a place (no score: every place its own).
+        l.place = i > 0 && !l.score.empty() && l.score == out.back().score ? out.back().place : static_cast<int>(i) + 1;
+        out.push_back(l);
+    }
+    return out;
+}
+
 void shuffleSlots(std::vector<Card*>& slots, tabletop::Rng& rng) {
     std::vector<Card> vals;
     vals.reserve(slots.size());
