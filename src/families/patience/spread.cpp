@@ -38,7 +38,8 @@ int freeDown(const std::vector<Slot>& s) {
 
 std::string howFits(Card c, Card top) {
     const int d = rk(c) - rk(top);
-    if (d == 1 || d == -12) return "one higher";
+    if (d == 12 || d == -12) return "Kings and Aces join";
+    if (d == 1) return "one higher";
     return "one lower";
 }
 
@@ -115,7 +116,7 @@ void Chain::play(const Action& a) {
 std::string Chain::resultText() const {
     if (won_) return "You won! Every card is off the table.";
     const int n = cardsLeft(slots_);
-    return "Game over: " + std::to_string(n) + (n == 1 ? " card" : " cards") + " left on the table.";
+    return "You lost: " + countOf(n, "card") + " left on the table.";
 }
 
 void Chain::hideFrom(int /*seat*/, tabletop::Rng& rng) {
@@ -249,7 +250,7 @@ Scene Chain::scene(int viewer, const std::vector<Pick>& sel) const {
     w.lay = Lay::Pile;
     w.x = stockX_ + 110;
     w.y = stockY_;
-    w.label = scoreLine().empty() ? "Waste" : scoreLine();
+    w.label = "Waste"; // the score is in the side panel
     w.showEmpty = true;
     w.count = static_cast<int>(waste_.size());
     if (!waste_.empty()) {

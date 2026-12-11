@@ -54,9 +54,8 @@ public:
         if (won_) return "You won! Every card is face up.";
         const int left = downLeft();
         if (kingsOut() == 4)
-            return "The fourth King came up with " + std::to_string(left) + (left == 1 ? " card" : " cards") +
-                   " still face down.";
-        return "Game over: " + std::to_string(left) + " cards still face down.";
+            return "You lost: the fourth King came up with " + countOf(left, "card") + " still face down.";
+        return "You lost: " + countOf(left, "card") + " still face down.";
     }
 
     Scene scene(int viewer, const std::vector<Pick>& sel) const override {

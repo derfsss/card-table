@@ -60,7 +60,7 @@ public:
             s = "You won! All three peaks are cleared.";
         } else {
             const int n = cardsLeft(slots_);
-            s = "Game over: " + std::to_string(n) + (n == 1 ? " card" : " cards") + " left on the peaks.";
+            s = "You lost: " + countOf(n, "card") + " left on the peaks.";
         }
         if (scoring()) s += " Score: " + std::to_string(score_) + ".";
         return s;

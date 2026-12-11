@@ -84,7 +84,7 @@ void accordionTests() {
     pat(*e).testLayout({{C(kClubs, 3)}, {C(kHearts, 9)}, {C(kHearts, 4)}, {C(kDiamonds, 8)}});
     CHECK(e->apply(mv(2, 1)));                     // 4H on 9H; then 8D matches nothing
     CHECK(e->over() && !pat(*e).won());
-    CHECK(e->resultText() == "Game over: 3 piles left. Five or fewer is a good result.");
+    CHECK(e->resultText() == "You lost: 3 piles left. Five or fewer is a good result.");
 
     // Clicks: pick a pile, then where it goes; clicking it again sends it to
     // its only place; piles that can't move are greyed.

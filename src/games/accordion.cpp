@@ -17,7 +17,8 @@ enum Opt { kOptDeal };
 constexpr int kMove = 1, kDeal = 2; // {kMove, 0, {pile, 1 or 3}}, {kDeal, 0}
 constexpr int kStockZone = 100;
 constexpr int kPerRow = 13;
-constexpr float kPitchX = 92, kPitchY = 140, kLeft = (kScreenW - (kPerRow - 1) * kPitchX - kCardW) / 2, kTop = 48;
+// Low enough for the labels over the first row.
+constexpr float kPitchX = 92, kPitchY = 136, kLeft = (kScreenW - (kPerRow - 1) * kPitchX - kCardW) / 2, kTop = 60;
 constexpr std::uint64_t kTutorialSeed = 4;
 
 bool matches(Card a, Card b) { return suitOf(a) == suitOf(b) || rankOf(a) == rankOf(b); }
@@ -54,8 +55,8 @@ public:
     std::string resultText() const override {
         if (won_) return "You won! All 52 cards are in one pile.";
         const int n = static_cast<int>(row_.size()) + (stock_.empty() ? 0 : 1);
-        std::string s = "Game over: " + std::to_string(row_.size()) + " piles left";
-        if (!stock_.empty()) s += " and " + std::to_string(stock_.size()) + " cards not dealt";
+        std::string s = "You lost: " + countOf(static_cast<int>(row_.size()), "pile") + " left";
+        if (!stock_.empty()) s += " and " + countOf(static_cast<int>(stock_.size()), "card") + " not dealt";
         s += ".";
         if (n <= 5 && stock_.empty()) s += " Five or fewer is a good result.";
         return s;
@@ -81,6 +82,14 @@ public:
             }
             c.glow = p == lastPile_ && chosen < 0;
             z.cards.push_back(c);
+            // The row is one line wrapped round: number the ends of each
+            // line, with arrows where it runs on to the next.
+            const int n = static_cast<int>(row_.size());
+            const bool rowStart = p % kPerRow == 0, rowEnd = p % kPerRow == kPerRow - 1 || p == n - 1;
+            const std::string num = std::to_string(p + 1);
+            if (rowStart && p > 0) z.label = "-> " + num;
+            else if (rowEnd && p < n - 1) z.label = num + " ->";
+            else if (rowStart || rowEnd) z.label = num;
             sc.zones.push_back(z);
         }
         if (oneAtATime()) {

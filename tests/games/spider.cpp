@@ -92,7 +92,7 @@ void spiderTests() {
     // Give up.
     auto q = createMatch(testSetup(g, 1, 5));
     CHECK(q->apply({kGiveUp, 0, {}}));
-    CHECK(q->over() && q->resultText() == "Game over: 0 of 104 cards on the foundations. Score: 500." &&
+    CHECK(q->over() && q->resultText() == "You lost: 0 of 8 runs finished. Score: 500." &&
           q->waitingOn().empty());
 
     // One suit: every card a spade; two suits: spades and hearts.

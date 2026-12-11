@@ -30,7 +30,7 @@ public:
         piles_.resize(kFirstColumn + kColumns);
         piles_[kStockPile].kind = Kind::Stock;
         piles_[kStockPile].x = kLeft;
-        piles_[kStockPile].y = kTop;
+        piles_[kStockPile].y = kTop + 24; // room above for its label
         // Scorpion: three face-down cards in each of the first four columns;
         // Scorpion II: in the first three.
         const int downCols = setup_.opt(kOptDeal) == 1 ? 3 : 4;
@@ -51,7 +51,7 @@ public:
 
     std::string resultText() const override {
         if (won_) return "You won!";
-        return "Game over: " + std::to_string(suitsDone()) + " of 4 suits finished.";
+        return "You lost: " + std::to_string(suitsDone()) + " of 4 suits finished.";
     }
 
     Scene scene(int viewer, const std::vector<Pick>& sel) const override {
@@ -59,6 +59,8 @@ public:
         if (sc.sidebar.size() > 1) sc.sidebar[1] = "Suits finished: " + std::to_string(suitsDone()) + " of 4";
         // Spare cards dealt face up show all three, one below the other.
         const Pile& st = piles_[kStockPile];
+        for (Zone& z : sc.zones)
+            if (z.id == kStockPile) z.label = "Spare cards";
         if (sparesUp() && !st.empty())
             for (Zone& z : sc.zones) {
                 if (z.id != kStockPile) continue;

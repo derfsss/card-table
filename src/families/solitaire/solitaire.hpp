@@ -84,6 +84,10 @@ protected:
     virtual int autoTarget(int from, int count) const;
     virtual void addSidebar(std::vector<std::string>& lines) const { (void)lines; }
     virtual std::string extraResult() const { return ""; }
+    // How far a lost game got, for "You lost: ...".
+    virtual std::string lostText() const {
+        return std::to_string(onFoundations()) + " of " + std::to_string(totalCards()) + " cards on the foundations";
+    }
     virtual std::string stockHint() const { return ""; }
     // Tutorial and log words.
     virtual std::string buildReason(Card moving, Card onto) const = 0; // "red on black, one lower"

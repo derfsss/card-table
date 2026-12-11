@@ -110,7 +110,7 @@ void klondikeTests() {
     r = q->pick(0, sel, {Pick::ButtonPick, -1, -1, solitaire::kBtnGiveUp});
     CHECK(r.act && r.action.type == kGiveUp);
     CHECK(q->apply(r.action));
-    CHECK(q->over() && q->resultText() == "Game over: 0 of 52 cards on the foundations. Score: 0.");
+    CHECK(q->over() && q->resultText() == "You lost: 0 of 52 cards on the foundations. Score: 0.");
 
     // Click a card, then click where it goes; clicking the stock turns a card.
     auto c = createMatch(testSetup(g, 1, 6));

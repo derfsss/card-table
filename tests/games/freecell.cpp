@@ -110,10 +110,26 @@ void freecellTests() {
     CHECK(m->apply(r.action));
     CHECK(m->over() && s.won() && m->resultText() == "You won!");
 
+    // The top row's labels; the cards that can move at once never more
+    // than the cards still to play.
+    {
+        auto lb = createMatch(testSetup(g, 1, 5));
+        int cells = 0, founds = 0;
+        for (const Zone& z : lb->scene(0, {}).zones) {
+            cells += z.label == "Free cells";
+            founds += z.label == "Foundations";
+        }
+        CHECK(cells == 1 && founds == 1);
+        clearPiles(*lb);
+        sol(*lb).testSetPile(kCol, {C(kHearts, 13)}, 0);
+        const auto side = lb->scene(0, {}).sidebar;
+        CHECK(std::find(side.begin(), side.end(), "Cards you can move at once: 1") != side.end());
+    }
+
     // Give up.
     auto q = createMatch(testSetup(g, 1, 5));
     CHECK(q->apply({kGiveUp, 0, {}}));
-    CHECK(q->over() && q->resultText().rfind("Game over: ", 0) == 0 && q->standings() == std::vector<int>{0});
+    CHECK(q->over() && q->resultText().rfind("You lost: ", 0) == 0 && q->standings() == std::vector<int>{0});
 
     // Click a run, then the card it goes on.
     auto c = createMatch(testSetup(g, 1, 6));

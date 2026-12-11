@@ -104,7 +104,7 @@ void pyramidTests() {
     CHECK(!m->over() && pyramidLeft(*m) == 0);
     CHECK(m->apply({kTurn, 0, {}}));               // the 3S; 3 + 9 isn't 13, and there is one pass only
     CHECK(m->over() && !pat(*m).won());
-    CHECK(m->resultText() == "Game over: the pyramid is cleared, but 2 cards are left in the stock and waste.");
+    CHECK(m->resultText() == "You lost: the pyramid is cleared, but 2 cards are left in the stock and waste.");
 
     // Every card paired off wins.
     auto w = createMatch(testSetup(g, 1, 4));
