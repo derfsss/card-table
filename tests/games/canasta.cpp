@@ -178,10 +178,38 @@ void canastaTests() {
         auto m = rummy::makeCanastaTest(s4, deal4(hands(h0), H({"7H"}), H({"4C", "QC"})));
         CHECK(m->apply({kDraw, 0, {}}));
         CHECK(m->apply(meld(0, {{13, {"KH", "KS", "KD", "KC", "KH", "KS", "2C"}}, {12, {"QH", "QS", "QD", "QC"}}})));
+        // On the table: the mixed canasta shows a king on top (no gold edge:
+        // that is for natural ones), the side's name over its first meld,
+        // "1 card" on the plate, the canastas towards going out.
+        {
+            const Scene sc = m->scene(0, {});
+            bool kings = false, named = false, plate = false, progress = false;
+            for (const Zone& z : sc.zones) {
+                if (z.id == 100 + 13)
+                    kings = z.lay == Lay::Pile && !z.cards.empty() && rankOf(z.cards.back().card) == kKing &&
+                            !z.cards.back().glow;
+                named = named || z.label == "Your side's melds";
+            }
+            // And seen by the other side.
+            bool theirs = false;
+            for (const Zone& z : m->scene(1, {}).zones) theirs = theirs || z.label == "A & C's melds";
+            named = named && theirs;
+            for (const SeatTag& t : sc.tags) plate = plate || (t.seat == 0 && t.line2 == "1 card");
+            for (const auto& l : sc.sidebar) progress = progress || l == "Canastas: 1 of 1 to go out";
+            CHECK(kings);
+            CHECK(named);
+            CHECK(plate);
+            CHECK(progress);
+        }
         CHECK(m->apply({kDiscard, 0, {C("5C")}}));
         CHECK(rummy::canastaTestScore(*m, 0) == 560);
         // Side 1: no red threes, hands AH 8C and 6D 3S: -40.
         CHECK(rummy::canastaTestScore(*m, 1) == -40);
+        CHECK(m->pauseText().find("A & C: +560  (total 560)\n   melds 120, canastas 300, out concealed 200\n   in hand -60") !=
+              std::string::npos);
+        // Partners share a line of the result box, best first.
+        const auto lines = m->resultLines();
+        CHECK(lines.size() == 2 && lines[0].who == "A and C" && lines[0].score == "560 points");
     }
     // ---- Red threes for a side that has melded: +100 each ----
     // As above, but seat 2 was dealt the 3D (laid out, replaced by the 9S):

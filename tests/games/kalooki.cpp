@@ -242,6 +242,49 @@ void kalookiTests() {
         CHECK(m->isLegal({kDraw, 0, {}}));
     }
 
+    // ---- What the screen shows ----
+    {
+        auto line = [](const Scene& sc, const std::string& t) {
+            for (const auto& l : sc.sidebar)
+                if (l == t) return true;
+            return false;
+        };
+        auto plate = [](const Scene& sc, int seat) {
+            for (const SeatTag& t : sc.tags)
+                if (t.seat == seat) return t.line2;
+            return std::string();
+        };
+        const auto small = H({"4C", "6C", "8C"});
+        // The meld note follows the contract: threes, fours, or both.
+        CHECK(line(makeKalookiTest(testSetup(g, 2, 1), deal(0, {small, small}, H({"7D"}), filler))->scene(0, {}),
+                   "Three: 3+ of a rank, 2+ real cards"));
+        CHECK(line(makeKalookiTest(testSetup(g, 2, 1), deal(1, {small, small}, H({"7D"}), filler))->scene(0, {}),
+                   "Three: 3+ of a rank; four: 4+ in a row, one suit"));
+        CHECK(line(makeKalookiTest(testSetup(g, 2, 1), deal(3, {small, small}, H({"7D"}), filler))->scene(0, {}),
+                   "Four: 4+ in a row in one suit"));
+        // Calls used, the same way on the plate and in the sidebar.
+        auto m = makeKalookiTest(testSetup(g, 3, 1),
+                                 deal(0, {H({"5C", "5D", "5H", "9S", "9D", "9H", "KC", "KD", "KS"}), small, small},
+                                      H({"7D"}), H({"2S", "QC"})));
+        m->keepTables(true);
+        CHECK(m->apply({kDraw, 0, {}}));
+        CHECK(m->apply({kBuy, 1, {}})); // the 7D and the QC
+        CHECK(plate(m->scene(0, {}), 1).find("calls 1/3") != std::string::npos);
+        CHECK(line(m->scene(1, {}), "Your calls used: 1 of 3"));
+        // Seat 0 drew the 2S: going down, the prompt, the log in words.
+        CHECK(m->scene(0, {}).prompt.find("You can go down") == 0);
+        CHECK(m->apply(goDown(0, {{false, 5, {"5C", "5D", "5H"}}, {false, 9, {"9S", "9D", "9H"}},
+                                  {false, 13, {"KC", "KD", "KS"}}})));
+        CHECK(plate(m->scene(1, {}), 0).find("melded") != std::string::npos);
+        CHECK(m->log().back().text == "A goes down: three 5s; three 9s; three Kings.");
+        CHECK(m->apply({kDiscard, 0, {C("2S")}})); // out: the deal ends
+        CHECK(m->pauseText().find("A: went out") != std::string::npos);
+        CHECK(m->pauseText().find("C: 3 cards left") != std::string::npos);
+        // The table behind the box keeps its log.
+        CHECK(m->pauseTable() && !m->pauseTable()->log().empty());
+        CHECK(m->pauseTable()->log().back().text == "Deal 1 is over.");
+    }
+
     // Deals for the tutorial (RUMMY_SEEDS=1): seat 0 plays first and can go down soon.
     if (std::getenv("RUMMY_SEEDS"))
         for (std::uint64_t seed = 1; seed < 200; ++seed) {

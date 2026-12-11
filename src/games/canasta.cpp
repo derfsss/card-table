@@ -171,6 +171,15 @@ public:
         return sideName(sideOf(st[0])) + (sides_ == 2 && seats() == 4 ? " win with " : " wins with ") +
                std::to_string(sideScore(st[0])) + " points!";
     }
+    std::string resultScore(int s) const override { return countOf(sideScore(s), "point"); }
+    // Four players: a line a side.
+    std::vector<ResultLine> resultLines() const override {
+        if (seats() != 4) return Match::resultLines();
+        std::vector<std::pair<std::vector<int>, std::string>> sides;
+        for (int s : standings())
+            if (s < 2) sides.push_back({{s, s + 2}, resultScore(s)});
+        return resultSides(sides);
+    }
 
     // ---- Tutorial -----------------------------------------------------------
 
@@ -284,7 +293,7 @@ public:
         std::vector<std::string> line2(static_cast<size_t>(n));
         for (int s = 0; s < n; ++s) {
             counts[static_cast<size_t>(s)] = static_cast<int>(hands_[static_cast<size_t>(s)].size());
-            line2[static_cast<size_t>(s)] = std::to_string(hands_[static_cast<size_t>(s)].size()) + " cards" +
+            line2[static_cast<size_t>(s)] = countOf(static_cast<long long>(hands_[static_cast<size_t>(s)].size()), "card") +
                                             (s == dealer_ ? "  (dealer)" : "");
         }
         addTable(sc, viewer, n, counts, line2, waitingOn());
@@ -359,7 +368,10 @@ public:
         sc.sidebar.push_back("");
         sc.sidebar.push_back(std::string("Pile: ") + (pileFrozen_ ? "frozen (wild card in it)" : "not frozen"));
         if (!sideMelded(mySide)) sc.sidebar.push_back("First meld needs " + std::to_string(minimum(mySide)) + " points");
-        sc.sidebar.push_back("Go out with " + std::to_string(neededCanastas()) + (neededCanastas() == 1 ? " canasta" : " canastas"));
+        // How far the viewer's side is from going out.
+        sc.sidebar.push_back(seated && phase_ != kOver ? "Canastas: " + std::to_string(std::min(canastas(mySide), neededCanastas())) + " of " +
+                                                             std::to_string(neededCanastas()) + " to go out"
+                                                       : "Go out with " + countOf(neededCanastas(), "canasta"));
         return sc;
     }
 
@@ -679,7 +691,7 @@ private:
                 continue;
             }
             hand.push_back(c);
-            say("You drew the " + cardName(c) + ".", seat);
+            say("Drawn: the " + cardName(c) + ".", seat); // only the player sees which card
             return true;
         }
         return true;
@@ -735,6 +747,9 @@ private:
         return v;
     }
 
+    // One side's melds in the rectangle: the side's name over its first meld
+    // (or "... go here" while it has none), and its red threes apart at the
+    // right end of the first row, labelled.
     void addSide(Scene& sc, int side, float x, float y, float w, float h, int labelZone, const std::string& label) const {
         const SideMelds& ms = melds_[static_cast<size_t>(side)];
         std::vector<int> ranks, cnt;
@@ -745,43 +760,40 @@ private:
                 cnt.push_back(ms[static_cast<size_t>(r)].size());
                 pile.push_back(ms[static_cast<size_t>(r)].canasta());
             }
+        const float labelH = 20;
         const auto& r3 = redThrees_[static_cast<size_t>(side)];
         if (!r3.empty()) {
-            ranks.push_back(1);
-            cnt.push_back(static_cast<int>(r3.size()));
-            pile.push_back(false);
+            // Fanned as wide as a fan goes (Lay::Fan), at the melds' largest scale.
+            const float r3w = rummy::meldWidth(static_cast<int>(r3.size()), 0.6f, false, rummy::kWideStep);
+            Zone z = rummy::meldZone(kZMeld + side * 20 + 1, r3, {x + w - r3w, y + labelH, r3w}, 0.6f);
+            z.label = "Red 3s";
+            sc.zones.push_back(z);
+            w -= r3w + 24;
         }
-        if (labelZone >= 0) {
-            Zone lz;
-            lz.id = labelZone;
-            lz.lay = Lay::Row;
-            lz.x = x + w / 2 - 36;
-            lz.y = labelZone == kZMine ? y : y + 40;
-            lz.label = ranks.empty() ? label + " go here" : label;
-            // Your own side's label is always shown (above its melds).
-            if (ranks.empty() || labelZone == kZMine) sc.zones.push_back(lz);
-        }
+        Zone lz; // where the label points before any melds (tutorial)
+        lz.id = labelZone;
+        lz.lay = Lay::Row;
+        lz.x = x + w / 2 - 36;
+        lz.y = y + labelH;
+        if (ranks.empty()) lz.label = label + " go here";
+        sc.zones.push_back(lz);
         if (ranks.empty()) return;
         std::vector<rummy::Placed> at;
-        const float scale = rummy::packMelds(cnt, pile, x, y, w, h, at, 0.6f, 0.3f, 0);
+        const float scale = rummy::packMelds(cnt, pile, x, y, w, h, at, 0.6f, 0.3f, labelH);
         for (size_t i = 0; i < ranks.size(); ++i) {
             const int r = ranks[i];
-            if (r == 1) {
-                Zone z = rummy::meldZone(kZMeld + side * 20 + 1, r3, at[i], scale);
-                sc.zones.push_back(z);
-                continue;
-            }
             const CMeld& m = ms[static_cast<size_t>(r)];
             std::vector<Card> cs = m.nat;
             cs.insert(cs.end(), m.wild.begin(), m.wild.end());
             Zone z = rummy::meldZone(kZMeld + side * 20 + r, cs, at[i], scale);
             z.target = true;
+            if (i == 0) z.label = label;
             if (m.canasta()) {
-                // A closed canasta: a natural card on top (gold edge) if it is
-                // natural, a wild card on top if it is mixed.
+                // A closed canasta: a natural card of its rank on top, with a
+                // gold edge if the canasta is natural (no wild cards).
                 z.lay = Lay::Pile;
                 z.cards.clear();
-                SceneCard topCard{m.natural() ? m.nat.back() : m.wild.back(), true};
+                SceneCard topCard{m.nat.back(), true};
                 topCard.glow = m.natural();
                 for (int k = 0; k < m.size(); ++k) z.cards.push_back(topCard);
                 z.count = m.size();
@@ -865,8 +877,10 @@ private:
         for (int sd = 0; sd < sides_; ++sd) {
             const auto [total, text] = handScore(sd, out, concealed);
             scores_[static_cast<size_t>(sd)] += total;
-            sum << sideName(sd) << ": " << text << " = " << (total >= 0 ? "+" : "") << total << "   total "
-                << scores_[static_cast<size_t>(sd)] << "\n";
+            // The result first, then how it is made up (on its own lines).
+            sum << sideName(sd) << ": " << (total >= 0 ? "+" : "") << total << "  (total "
+                << scores_[static_cast<size_t>(sd)] << ")\n"
+                << text << "\n";
         }
         say("Hand " + std::to_string(handNo_) + " is over.");
         int top = -1 << 30, tops = 0;
@@ -906,11 +920,17 @@ public:
             if (sideOf(s) == sd)
                 for (Card c : hands_[static_cast<size_t>(s)]) inHand += isRedThree(c) ? 100 : cardValue(c);
         const int total = bonus + cards + red + outBonus - inHand;
-        std::string t = "melds " + std::to_string(cards);
-        if (nat + mixed) t += ", canastas " + std::to_string(nat * 500 + mixed * 300);
-        if (threes) t += ", red threes " + std::to_string(red);
-        if (outBonus) t += concealed ? ", out concealed 200" : ", going out 100";
-        t += ", in hand -" + std::to_string(inHand);
+        // "   melds 870, canastas 800, red threes 100" and, on a second line
+        // when there is more, "   going out 100, in hand -75" (no part
+        // that is 0 except the melds).
+        std::vector<std::string> parts{"melds " + std::to_string(cards)};
+        if (nat + mixed) parts.push_back("canastas " + std::to_string(nat * 500 + mixed * 300));
+        if (threes) parts.push_back("red threes " + std::to_string(red));
+        if (outBonus) parts.push_back(concealed ? "out concealed 200" : "going out 100");
+        if (inHand) parts.push_back("in hand -" + std::to_string(inHand));
+        std::string t;
+        for (size_t i = 0; i < parts.size(); ++i)
+            t += (i == 0 ? "   " : i % 3 == 0 ? "\n   " : ", ") + parts[i];
         return {total, t};
     }
 

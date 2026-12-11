@@ -54,7 +54,7 @@ contract::Rules shanghaiRules(const Setup& s) {
     r.voidRedeal = false;
     const bool cr = s.opt(kOptValues) == 1;
     r.value = cr ? &contractValue : &shanghaiValue;
-    r.notes = {"Set: 3+ of a rank; run: 4+ in a suit", "One joker at most in a meld",
+    r.notes = {"Set: 3+ of a rank; run: 4+ in a row, one suit","One joker at most in a meld",
                r.aceLow ? "Aces high or low in runs" : "Aces high only (no A-2-3-4)"};
     if (r.lastAllOut) r.notes.push_back("Last deal: meld every card, no discard");
     r.valuesText = cr ? "Penalties: aces and jokers 15, pictures 10, the rest face value."

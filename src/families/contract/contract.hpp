@@ -51,6 +51,7 @@ struct Rules {
     bool voidRedeal = false;                         // then the deal is void and dealt again (once)
     int (*value)(Card) = nullptr;                    // penalty points
     std::vector<std::string> notes;                  // rule notes: the first is shown in the sidebar
+    std::vector<std::string> meldNotes;              // instead, by contract: sets only, runs only, both
     std::string valuesText;                          // "Jokers 50, ..." for the tutorial
 };
 

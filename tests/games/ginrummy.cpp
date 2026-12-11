@@ -84,6 +84,32 @@ void ginTests() {
         CHECK(rummy::ginTestScore(*m, 1) == 0);
     }
 
+    // ---- What the screen shows: the drawn card, the knocker's deadwood, the
+    // end-of-hand rows (sets and runs lit, then deadwood) ----
+    {
+        const auto seat1 = H({"KH", "QH", "JH", "8C", "8S", "8H", "4C", "9S", "2D", "3S"});
+        auto m = rummy::makeGinRummyTest(testSetup(g, 2, 3), baseDeal(seat1));
+        m->keepTables(true);
+        passAndDraw(*m);
+        // The 4 of diamonds, named for its owner only.
+        CHECK(m->scene(0, {}).prompt.find("You drew the 4 of Diamonds") == 0);
+        CHECK(m->scene(1, {}).prompt.find("4 of Diamonds") == std::string::npos);
+        CHECK(m->apply({kKnock, 0, {C("9D")}}));
+        auto has = [](const Scene& sc, const std::string& t) {
+            for (const auto& l : sc.sidebar)
+                if (l == t) return true;
+            return false;
+        };
+        CHECK(has(m->scene(0, {}), "Your deadwood: 4")); // the knock's, not the empty hand's
+        CHECK(m->apply({kLayoffDone, 1, {}}));
+        CHECK(m->pauseRows().size() == 2);
+        CHECK(m->pauseRows()[0].name == "A" && m->pauseRows()[0].lit.size() == 9 && m->pauseRows()[0].rest == H({"4D"}));
+        CHECK(m->pauseRows()[0].win && m->pauseRows()[1].text == "deadwood 18");
+        CHECK(m->pauseText().find("AC-") == std::string::npos);
+        CHECK(m->pauseTable() && has(m->pauseTable()->scene(0, {}), "Your deadwood: 4"));
+        CHECK(m->resultScore(0) == "14 points"); // 18 - 4
+    }
+
     // ---- Undercut ----
     // Seat 1 holds J-Q-K hearts, three eights, three nines and the 2 of
     // diamonds: 2 deadwood. Seat 0 knocks with 4: undercut, seat 1 scores

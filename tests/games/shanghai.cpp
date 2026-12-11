@@ -182,6 +182,33 @@ void shanghaiTests() {
         CHECK(testScore(*m, 2) == 5);
     }
 
+    // ---- What the screen shows ----
+    {
+        // Eight players: the set and run line stays in the sidebar.
+        auto m8 = createMatch(testSetup(g, 8, 1));
+        bool def = false;
+        for (const auto& l : m8->scene(0, {}).sidebar) def = def || l == "Set: 3+ of a rank; run: 4+ in a row, one suit";
+        CHECK(def);
+        // Not down, nothing that makes the contract: the prompt says what to do.
+        auto m = makeShanghaiTest(testSetup(g, 3, 1), deal(0, {H({"5C", "7D", "9H"}), small, small2}, H({"9C"}), filler));
+        CHECK(drawStock(*m, 0));
+        CHECK(m->scene(0, {}).prompt == "You can't make the contract (two sets) yet: select one card, then Discard.");
+        CHECK(m->scene(0, {{Pick::CardPick, kZoneHand, 0, -1}}).prompt.find("Press Discard") == 0);
+        // The last deal ends the game: the result in words, the scores.
+        const auto h0 = H({"5H", "6H", "7H", "8H", "9S", "10S", "JS", "QS", "2D", "3D", "4D"});
+        auto e = makeShanghaiTest(testSetup(g, 3, 1), deal(6, {h0, H({"2C", "8D", "AS", "Jo"}), small2}, H({"9C"}),
+                                                           H({"KC", "5D"})));
+        e->keepTables(true);
+        CHECK(drawStock(*e, 0));
+        CHECK(e->apply(goDown(0, {{true, 5, {"5H", "6H", "7H", "8H"}}, {true, 9, {"9S", "10S", "JS", "QS"}},
+                                  {true, 2, {"2D", "3D", "4D", "5D"}}})));
+        CHECK(e->over());
+        CHECK(e->resultText() == "A wins with the fewest penalty points (0).");
+        CHECK(e->resultLines().size() == 3 && e->resultLines()[2].score == "85 points");
+        CHECK(e->pauseText().find("B: 4 cards left, +85  (total 85)") != std::string::npos);
+        CHECK(e->pauseTable() && !e->pauseTable()->log().empty());
+    }
+
     // Deals for the tutorial (RUMMY_SEEDS=1): seat 0 plays first and can go down soon.
     if (std::getenv("RUMMY_SEEDS"))
         for (std::uint64_t seed = 1; seed < 200; ++seed) {

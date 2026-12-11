@@ -286,6 +286,7 @@ public:
         const auto st = standings();
         return seatName(st[0]) + " wins with " + std::to_string(score(st[0])) + " points!";
     }
+    std::string resultScore(int s) const override { return countOf(score(s), "point"); }
 
     // ---- Tutorial -----------------------------------------------------------
 
@@ -438,15 +439,29 @@ public:
             tz.label = "Melds go here";
             sc.zones.push_back(tz);
         } else {
+            // Centred under where "Melds go here" was, spread so each card
+            // shows, each labelled with who laid its cards (they score for
+            // them) and what a joker in a run stands for.
             std::vector<int> cnt;
             for (const TMeld& m : table_) cnt.push_back(static_cast<int>(m.cards.size()));
             std::vector<rummy::Placed> at;
-            const float scale = rummy::packMelds(cnt, {}, 264, 296, 1035 - 264, 495 - 296, at, 0.6f, 0.3f, 0);
+            rummy::PackStyle style;
+            style.step = rummy::kWideStep;
+            style.centre = true;
+            const float scale = rummy::packMelds(cnt, {}, 264, 296, 1035 - 264, 500 - 296, at, 0.6f, 0.3f, 20, style);
             for (size_t i = 0; i < table_.size(); ++i) {
-                Zone z = rummy::meldZone(kZMeld + static_cast<int>(i), table_[i].cards, at[i], scale);
+                const TMeld& m = table_[i];
+                Zone z = rummy::meldZone(kZMeld + static_cast<int>(i), m.cards, at[i], scale);
                 z.target = true;
-                for (size_t j = 0; j < z.cards.size(); ++j)
-                    z.cards[j].glow = table_[i].owner[j] == viewer && seated;
+                for (size_t j = 0; j < z.cards.size(); ++j) z.cards[j].glow = m.owner[j] == viewer && seated;
+                std::string who;
+                for (int s = 0; s < n; ++s)
+                    if (std::find(m.owner.begin(), m.owner.end(), s) != m.owner.end())
+                        who += (who.empty() ? "" : " + ") + seatName(s);
+                std::string jokers;
+                for (size_t j = 0; j < m.cards.size(); ++j)
+                    if (m.run && isJoker(m.cards[j])) jokers += (jokers.empty() ? "" : ", ") + rummy::placeName(m.as[j]);
+                z.label = who + (jokers.empty() ? "" : ", joker as " + jokers);
                 sc.zones.push_back(z);
             }
         }
@@ -465,7 +480,8 @@ public:
             sc.prompt = "Waiting for " + seatName(turn_) + (phase_ == kDrawPhase ? " to draw." : " to play.");
         } else if (phase_ == kDrawPhase) {
             sc.prompt = stock_.empty() ? "The stock is empty: take from the pile, or click the stock to end the hand."
-                                       : "Draw: click the stock or a discard (select hand cards first to use a deep one).";
+                                       : "Draw: click the stock or the top discard. For a lower discard, first select "
+                                         "the hand cards to meld it with.";
         } else {
             sc.prompt = "Meld (select, press Meld), lay off (select, click a meld), then discard (or click the pile).";
             const bool meldOk = !chosen.empty() && meldFromSelection(viewer, chosen).has_value();
@@ -553,7 +569,7 @@ protected:
             }
             hand.push_back(stock_.back());
             say(seatName(a.seat) + " draws from the stock.");
-            say("You drew the " + cardName(stock_.back()) + ".", a.seat);
+            say("Drawn: the " + cardName(stock_.back()) + ".", a.seat); // only the player sees which card
             stock_.pop_back();
             takenTop_ = kNoCard;
             mustUse_ = kNoCard;
@@ -709,14 +725,20 @@ private:
                     sorted.owner.push_back(owners[i]);
                     break;
                 }
-        std::string what;
-        for (size_t i = 0; i < cs.size(); ++i) what += (i ? " " : "") + shortName(cs[i]);
         if (m >= 0) {
+            // "Dev lays off the 7 of Clubs and a joker (as the 8) on the 4 to 6 of Clubs."
+            const TMeld& old = table_[static_cast<size_t>(m)];
+            std::string what;
+            for (size_t i = 0; i < cs.size(); ++i) {
+                what += i ? (i + 1 == cs.size() ? " and " : ", ") : "";
+                if (!isJoker(cs[i])) what += "the " + cardName(cs[i]);
+                else what += sorted.run ? "a joker (as the " + rummy::placeName(as[i]) + ")" : "a joker";
+            }
+            say(seatName(seat) + " lays off " + what + " on " + rummy::meldWords(old.cards, old.run, old.as) + ".");
             table_[static_cast<size_t>(m)] = sorted;
-            say(seatName(seat) + " lays off " + what + ".");
         } else {
             table_.push_back(sorted);
-            say(seatName(seat) + " melds " + what + ".");
+            say(seatName(seat) + " melds " + rummy::meldWords(sorted.cards, sorted.run, sorted.as) + ".");
         }
         if (hand.empty()) {
             say(seatName(seat) + " goes out!");
@@ -768,7 +790,8 @@ private:
             int minus = 0;
             for (Card c : hands_[static_cast<size_t>(s)]) minus += value(c);
             scores_[static_cast<size_t>(s)] += plus - minus;
-            sum << seatName(s) << ":  melded " << plus << ", in hand -" << minus << "   total " << score(s) << "\n";
+            sum << seatName(s) << ": melded " << plus << ", in hand " << (minus ? "-" : "") << minus << ": "
+                << (plus - minus >= 0 ? "+" : "") << plus - minus << "  (total " << score(s) << ")\n";
         }
         say("Hand " + std::to_string(handNo_) + " is over.");
         int top = -1 << 30, tops = 0;
@@ -897,10 +920,12 @@ private:
 
     std::string describe(const Action& a) const {
         const size_t at = a.type == kLayoff ? 1 : 0;
-        const int n = a.args[at];
-        std::string s;
-        for (int i = 0; i < n; ++i) s += (i ? "-" : "") + shortName(a.args[at + 1 + static_cast<size_t>(i)]);
-        return s;
+        const size_t n = static_cast<size_t>(a.args[at]);
+        const std::vector<Card> cs(a.args.begin() + static_cast<long>(at + 1), a.args.begin() + static_cast<long>(at + 1 + n));
+        const std::vector<int> as(a.args.begin() + static_cast<long>(at + 1 + n), a.args.end());
+        bool run = false;
+        for (size_t i = 1; i < as.size(); ++i) run = run || as[i] != as[0];
+        return rummy::meldWords(cs, run, as);
     }
 
     // ---- Computer players ---------------------------------------------------
