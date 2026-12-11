@@ -108,7 +108,8 @@ the defaults below.
 - **Discarding:** click a card, then press **Discard**, or **Knock** when
   your deadwood allows it. **Gin!** and **Big Gin!** appear when you have
   them.
-- Cards in your best sets and runs have a gold edge. After a knock both hands
+- Cards in your best sets and runs have a green edge, and the card you just
+  drew has a white edge until you discard. After a knock both hands
   are shown, arranged with the least deadwood. If you didn't knock, select
   cards that fit the knocker's sets or runs to lay them off, then press
   **Done**.

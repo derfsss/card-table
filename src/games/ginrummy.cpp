@@ -355,9 +355,16 @@ public:
                 playable = [t](Card c) { return c != t; };
             }
             Zone hz = handZone(shown, playable, sel);
-            for (SceneCard& c : hz.cards)
+            // Melds in green; the card just drawn (until the discard) in white.
+            const auto& own = hands_[static_cast<size_t>(me)];
+            const Card drawn = phase_ == kDiscardPhase && me == turn_
+                                   ? (takenCard_ != kNoCard ? takenCard_ : own.empty() ? kNoCard : own.back())
+                                   : kNoCard;
+            for (SceneCard& c : hz.cards) {
                 for (const auto& m : a.melds)
-                    if (hasCard(m, c.card)) c.glow = true;
+                    if (hasCard(m, c.card)) c.meld = true;
+                c.fresh = c.card == drawn;
+            }
             sc.zones.push_back(hz);
         }
 

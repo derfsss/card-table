@@ -78,7 +78,9 @@ struct SceneCard {
     bool up = true;     // face up
     bool sel = false;   // selected (raised)
     bool dim = false;   // not playable now (greyed)
-    bool glow = false;  // highlighted (last played, winning card)
+    bool glow = false;  // highlighted (last played, winning card): a gold ring
+    bool fresh = false; // just drawn, just changed: a thin white ring
+    bool meld = false;  // part of a meld in the hand: a thin green ring
     bool down = false;  // in a Column: a face-down card overlaps less
 };
 

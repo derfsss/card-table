@@ -808,7 +808,7 @@ public:
                 // The meld changed last (not while a discard may be bought:
                 // then only the discard is lit).
                 if (order[k] == lastMeld_ && phase_ != kBuyPhase)
-                    for (SceneCard& c : z.cards) c.glow = true;
+                    for (SceneCard& c : z.cards) c.fresh = true;
                 sc.zones.push_back(z);
             }
         }

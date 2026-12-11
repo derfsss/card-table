@@ -449,6 +449,8 @@ void TableScreen::drawOneCard(const SceneCard& c, const Rect& r, bool hovered) {
     fillRounded(g, r.x + 2, r.y + 3, r.w, r.h, cardRadius(r.w), Color{0, 0, 0, 50});
     drawCard(g, c.card, up, r.x, r.y, r.w, r.h, c.dim);
     if (c.glow) cardRing(g, r.x, r.y, r.w, r.h, 3, kGold);
+    else if (c.fresh) cardRing(g, r.x, r.y, r.w, r.h, 2, Color{255, 255, 255, 235});
+    else if (c.meld) cardRing(g, r.x, r.y, r.w, r.h, 2, Color{90, 200, 140, 235});
     else if (hovered) cardRing(g, r.x, r.y, r.w, r.h, 2, Color{255, 255, 200, 230});
 }
 

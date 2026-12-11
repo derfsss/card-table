@@ -94,7 +94,7 @@ std::string sceneText(const Scene& sc) {
             // The value is printed even face down: a scene must not carry
             // hidden values at all (face-down cards hold kNoCard).
             o << ' ' << c.card << (c.up ? "" : "d") << (c.sel ? "s" : "") << (c.dim ? "m" : "")
-              << (c.glow ? "g" : "");
+              << (c.glow ? "g" : "") << (c.fresh ? "f" : "") << (c.meld ? "m" : "");
         o << '\n';
     }
     for (const Button& b : sc.buttons) o << "B " << b.id << ' ' << b.label << ' ' << b.enabled << '\n';
