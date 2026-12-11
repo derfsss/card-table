@@ -572,6 +572,9 @@ protected:
             gin_ = knockDeadValue_ == 0;
             say(seatName(a.seat) + (bigGin_ ? " goes Big Gin!" : gin_ ? " goes Gin!" : " knocks with " + std::to_string(knockDeadValue_) + " deadwood."));
             if (gin_) {
+                // Shown like a knock (both hands face up) for the box and the
+                // table behind it; nothing to lay off on Gin.
+                phase_ = kLayoffPhase;
                 endHand();
                 return;
             }

@@ -253,7 +253,10 @@ public:
                 // The first pile names the four, so they aren't taken for centre stacks.
                 if (i == 0) z.label = s == me && seated ? "Your discards" : seatName(s) + "'s discards";
                 const auto& p = pile(s, i);
-                for (size_t k = 0; k < p.size(); ++k) {
+                // The top 12 at most: a longer pile can't be squeezed into
+                // its space and would run into the row below (the cards under
+                // the top one are dimmed anyway).
+                for (size_t k = p.size() > 12 ? p.size() - 12 : 0; k < p.size(); ++k) {
                     SceneCard c{p[k], true};
                     const bool top = k + 1 == p.size();
                     if (s == viewer && myTurn) {

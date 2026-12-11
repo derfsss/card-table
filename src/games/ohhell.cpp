@@ -210,7 +210,10 @@ public:
             z.id = kZoneTrumpCard;
             z.lay = Lay::Pile;
             z.x = 975; // clear of the trick, the seats and the boxes
-            z.y = 400; // above the bid buttons (up to 14 of them)
+            // Above the bid buttons (up to 14 of them); with six or seven
+            // players (at most 8 cards, so a short row of buttons) below the
+            // right-hand seat's cards.
+            z.y = seats() >= 6 ? 440 : 400;
             z.label = "Trumps";
             z.cards.push_back(SceneCard{turnUp_, true});
             sc.zones.push_back(z);

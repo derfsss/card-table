@@ -26,7 +26,7 @@ tour ignores the mouse and keys.
 |---|---|
 | `--audit FOLDER` | Run the tour; the report and pictures go in FOLDER |
 | `--audit-only GAME` | Only that game's pages and tables, plus Settings |
-| `--audit-pictures` | Also save pictures to look over: every table early on (`<game>-<n>`), the person's first and a later turn (`-turn1`, `-turn2`), the first end-of-hand box (`-pause`), the result box (`-result`), three tutorial moments (`<game>-tutorial-30/300/900`) and Settings' Cards tab. `-last` marks the run with every rule at its last choice, `-hot` the two-person run |
+| `--audit-pictures` | Also save pictures to look over: every table early on (`<game>-<n>`), the person's first and a later turn (`-turn1`, `-turn2`), the first end-of-hand box (`-pause`) and the table behind it with the box put aside (`-peek`), the result box (`-result`), three tutorial moments (`<game>-tutorial-30/300/900`) and Settings' Cards tab. `-last` marks the run with every rule at its last choice, `-hot` the two-person run |
 | `--audit-short-names` | Everyday names (Player, Ada, ...) instead of 16 W's: what most players see |
 
 The program writes these files:
