@@ -158,6 +158,8 @@ private:
     std::string auditBase_;
     std::string auditShotName_;
     int auditResultShot_ = -1;
+    int auditTurnShots_ = 0, auditTurnK_ = 0; // --audit-pictures: the person's turns taken
+    bool auditPauseShot_ = false;
 #endif
 };
 

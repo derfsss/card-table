@@ -28,6 +28,7 @@ public:
     bool auditAuto = false;
     int auditCap = 2500;
     std::string auditPhase() const;
+    bool auditPersonTurn() const; // a person to move, no box up
 #endif
 
 private:
@@ -41,6 +42,14 @@ private:
         float cx = 0, y = 0;            // the first line's centre and top
     };
     LabelPlace placeLabel(const Scene& sc, const Zone& z, float left, float right) const;
+    // How much a box at r would cover of what the table shows: cards, empty
+    // places and their labels, name plates (the seat to move most), the
+    // buttons, the log and (withSidebar) the sidebar. Off the screen: huge.
+    float coverCost(const Scene& sc, const Rect& r, bool withSidebar) const;
+    // Of these places for a w x h box, the one covering least (the first of
+    // equals: put the box's last place first to keep it still).
+    Rect freeSpot(const Scene& sc, float w, float h, const std::vector<std::pair<float, float>>& places,
+                  bool withSidebar, const Rect& mustSee) const;
     void drawZone(const Zone& z, bool hover, int hoverIndex, const LabelPlace& label);
     void drawOneCard(const SceneCard& c, const Rect& r, bool hovered);
     void drawTags(const Scene& sc);
@@ -131,6 +140,7 @@ private:
     bool auditFrame(); // the end of a frame; true: leave the table
 #else
     static constexpr bool auditAuto = false;
+    bool auditPersonTurn() const { return false; }
     bool auditPress() { return false; }
     void auditHuman() {}
     bool auditFrame() { return false; }

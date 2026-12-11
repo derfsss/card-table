@@ -178,7 +178,7 @@ protected:
     }
 
     std::string stockHint() const override {
-        return piles_[kStockPile].empty() ? "" : " Click the spare cards to deal them onto the first three columns.";
+        return piles_[kStockPile].empty() ? "" : " Click the spares to deal them out.";
     }
 
     std::vector<TutorialNote> tutorialTour(int /*viewer*/) const override {

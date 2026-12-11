@@ -104,6 +104,11 @@ Rect TableScreen::pointRect(const Scene& sc, int point) const {
     return {0, 0, 0, 0};
 }
 
+// a and b closer than gap (b empty: no).
+static bool overlapsRect(const Rect& a, const Rect& b, float gap) {
+    return b.w > 0 && a.x < b.x + b.w + gap && b.x - gap < a.x + a.w && a.y < b.y + b.h + gap && b.y - gap < a.y + a.h;
+}
+
 bool TableScreen::drawTutorial(const Scene& sc, bool myTurn, bool overlay) {
     auto& g = app_.gfx;
     auto& in = app_.in;
@@ -148,33 +153,28 @@ bool TableScreen::drawTutorial(const Scene& sc, bool myTurn, bool overlay) {
         title = "Watching";
         text = "The others are playing. Each move is explained as it happens.";
     }
-    // The box: top right, or top left when it would cover what it points at.
-    // Wide and short: the top right corner between the top seat and the
-    // right-hand seat is the free space at most tables.
-    const float w = 520;
-    float x = kScreenW - w - 8, y = 38;
-    const float th = g.textWrapped(text, 0, 0, w - 28, Color{}, Font::Small, false);
-    const float h = th + 96;
-    const Rect box{x, y, w, h};
-    auto overlaps = [](const Rect& a, const Rect& b) {
-        return a.w > 0 && b.w > 0 && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-    };
-    const GameInfo* gi = findGame(m_->setup().game);
-    if (gi && gi->solo) {
-        // Solitaire fills the top of the screen: the box goes at the bottom,
-        // above the tallest column when it can.
-        float low = 0;
-        for (const Zone& z : sc.zones) {
-            const Rect r = zoneRect(z);
-            low = std::max(low, r.y + r.h);
+    // The box: where it covers least of the table (never what it points
+    // at), top right first; it stays put while its place is as good as any.
+    // Wide and short: the corner between the top seat and the right-hand
+    // seat is the free space at most tables.
+    // Narrower (and taller) when that covers less.
+    Rect spot{0, 0, 0, 0};
+    float spotCost = -1;
+    for (const float bw : {520.0f, 380.0f}) {
+        const float bh = g.textWrapped(text, 0, 0, bw - 28, Color{}, Font::Small, false) + 96;
+        std::vector<std::pair<float, float>> places;
+        if (tutorialBox_.w == bw) places.push_back({tutorialBox_.x, tutorialBox_.y});
+        for (float py : {38.0f, kScreenH - bh - 8, 150.0f, 260.0f, 380.0f, kScreenH - bh - 140})
+            for (float px : {kScreenW - bw - 8, 8.0f, 250.0f, (kScreenW - bw) / 2, kLogX - bw - 8, sidebarBox_.x - bw - 8})
+                places.push_back({px, py});
+        const Rect r = freeSpot(sc, bw, bh, places, true, target);
+        const float c = coverCost(sc, r, true) + (target.w > 0 && overlapsRect(r, target, 8) ? 1e9f : 0);
+        if (spotCost < 0 || c < spotCost * 0.8f) { // the wide box unless the narrow one is clearly better
+            spot = r;
+            spotCost = c;
         }
-        y = std::max(low + 12, kScreenH - h - 8);
-        if (y + h > kScreenH) y = kScreenH - h - 8;
-        if (overlaps(Rect{x, y, w, h}, target)) x = 8;
-    } else {
-        if (overlaps(box, target)) x = 250;
-        if (overlaps(Rect{x, y, w, h}, target)) y = kScreenH - h - 140;
     }
+    const float x = spot.x, y = spot.y, w = spot.w, h = spot.h;
     if (target.w > 0) {
         const Uint8 a = static_cast<Uint8>(160 + 90 * ((SDL_GetTicks() / 400) % 2));
         const Color gold{236, 196, 90, a};
@@ -604,6 +604,7 @@ void TableScreen::layoutTable(const Scene& sc) {
 
     // The sidebar: top left (solitaire: top right, when shown), as wide as
     // its lines up to the first cards to its right.
+    const Rect lastSidebar = sidebarBox_;
     sidebarBox_ = {0, 0, 0, 0};
     sidebarLines_.clear();
     if (!sc.sidebar.empty() && !(solo && !showInfo_)) {
@@ -645,9 +646,14 @@ void TableScreen::layoutTable(const Scene& sc) {
         for (const std::string& s : sc.sidebar) natural = std::max(natural, g.textWidth(asciiText(s), Font::Small));
         float w = std::max(200.0f, natural + 20);
         if (solo) {
-            w = std::min(w, kScreenW / 2);
+            // Wherever it covers no cards: top right, else a lower corner.
+            w = std::min(w, 440.0f);
             sidebarLines_ = wrap(w);
-            sidebarBox_ = {kScreenW - w - 8, y, w, lh * static_cast<float>(sidebarLines_.size()) + 14};
+            const float h = lh * static_cast<float>(sidebarLines_.size()) + 14;
+            std::vector<std::pair<float, float>> places;
+            if (lastSidebar.w > 0) places.push_back({kScreenW - w - 8, lastSidebar.y});
+            places.insert(places.end(), {{kScreenW - w - 8, y}, {kScreenW - w - 8, kScreenH - h - 8}, {8, kScreenH - h - 8}});
+            sidebarBox_ = freeSpot(sc, w, h, places, false, Rect{0, 0, 0, 0});
         } else {
             // Up to the first cards, label, scoring track or name plate (at
             // its narrowest) to its right; taller when lines wrap, so twice.
@@ -1019,6 +1025,49 @@ TableScreen::LabelPlace TableScreen::placeLabel(const Scene& sc, const Zone& z, 
     return lp;
 }
 
+float TableScreen::coverCost(const Scene& sc, const Rect& r, bool withSidebar) const {
+    if (r.x < 0 || r.y < 34 || r.x + r.w > kScreenW || r.y + r.h > kScreenH) return 1e12f;
+    auto area = [&](const Rect& b) {
+        if (b.w <= 0 || b.h <= 0) return 0.0f;
+        const float w = std::min(r.x + r.w, b.x + b.w) - std::max(r.x, b.x);
+        const float h = std::min(r.y + r.h, b.y + b.h) - std::max(r.y, b.y);
+        return w > 0 && h > 0 ? w * h : 0.0f;
+    };
+    float c = 0;
+    for (const Zone& z : sc.zones) {
+        if (z.cards.empty() && !z.showEmpty && !z.target) continue;
+        Rect zr = zoneRect(z);
+        if (!z.label.empty()) {
+            zr.y -= 20;
+            zr.h += 20;
+        }
+        c += area(zr);
+    }
+    for (size_t i = 0; i < tagBoxes_.size(); ++i)
+        c += area(tagBoxes_[i].r) * (i < sc.tags.size() && sc.tags[i].active ? 8.0f : 2.0f);
+    if (withSidebar) c += 50 * area(sidebarBox_); // its text: only when nothing else will do
+    c += 2 * area(buttonsBox_);
+    const GameInfo* gi = findGame(m_->setup().game);
+    if (!(gi && gi->solo)) c += area(Rect{kLogX, 440, 178, 272});
+    return c;
+}
+
+Rect TableScreen::freeSpot(const Scene& sc, float w, float h, const std::vector<std::pair<float, float>>& places,
+                           bool withSidebar, const Rect& mustSee) const {
+    Rect best{places.front().first, places.front().second, w, h};
+    float bestCost = -1;
+    for (const auto& [px, py] : places) {
+        const Rect r{px, py, w, h};
+        float c = coverCost(sc, r, withSidebar);
+        if (overlapsRect(r, mustSee, 8)) c += 1e9f;
+        if (bestCost < 0 || c < bestCost) {
+            best = r;
+            bestCost = c;
+        }
+    }
+    return best;
+}
+
 // Scoring tracks (the Cribbage board): a wooden strip, a tick every few
 // holes, a peg for the score and one for the score before it.
 void TableScreen::drawTracks(const Scene& sc) {
@@ -1057,6 +1106,9 @@ bool TableScreen::frame(double dt) {
     const GameInfo* info = findGame(m_->setup().game);
     const bool solo = info && info->solo;
     g.image("table", 0, 0, kScreenW, kScreenH);
+    // The table is drawn before this frame's moves: a box a move opens
+    // waits a frame, so it never shows over the table before that move.
+    const size_t drawnAt = m_->history().size();
 
     const bool myTurn = [&] {
         const auto w = m_->waitingOn();
@@ -1207,7 +1259,9 @@ bool TableScreen::frame(double dt) {
     // ---- Overlays -----------------------------------------------------------
     CT_AUDIT_LAYER(2);
     const tabletop::Input none{};
-    if (coverFor_ >= 0 && !showPause_) {
+    if (m_->history().size() != drawnAt && !showMenu_) {
+        // A move this frame: the boxes from the next frame on.
+    } else if (coverFor_ >= 0 && !showPause_) {
         g.fillRect(0, 0, kScreenW, kScreenH, Color{0, 20, 8, 235});
         const std::string name = m_->seatName(coverFor_);
         g.textCentered("Pass the screen to " + name, kScreenW / 2, 280, kGold, Font::Big);
@@ -1315,6 +1369,13 @@ std::string TableScreen::auditPhase() const {
     if (m_->over() && !resultShown_) return "result box";
     if (showRules_) return "How to play";
     return tutorial_ ? "tutorial, playing" : "playing";
+}
+
+bool TableScreen::auditPersonTurn() const {
+    if (tutorial_ || m_->over() || showPause_ || coverFor_ >= 0 || showMenu_ || showRules_) return false;
+    for (int s : m_->waitingOn())
+        if (!m_->setup().seats[static_cast<size_t>(s)].ai) return true;
+    return false;
 }
 
 bool TableScreen::auditPress() {

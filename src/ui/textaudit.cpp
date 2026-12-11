@@ -485,13 +485,30 @@ void App::auditStep() {
                     table_->auditAuto = true;
                     table_->auditCap = cap;
                     auditResultShot_ = -1;
+                    auditTurnShots_ = 0;
+                    auditPauseShot_ = false;
                     return false;
                 }
                 if (!table_) return true;
-                audit::setContext(auditBase_ + ": " + table_->auditPhase());
-                if (auditPictures && k == 40) auditShotName_ = g->id + "-" + std::to_string(n) + ".bmp";
-                if (auditPictures && table_->auditPhase() == "result box" && auditResultShot_ != k - 1) {
-                    if (auditResultShot_ < 0) auditShotName_ = g->id + "-" + std::to_string(n) + "-result.bmp";
+                const std::string phase = table_->auditPhase();
+                audit::setContext(auditBase_ + ": " + phase);
+                const std::string stem = g->id + "-" + std::to_string(n) + (lastChoices ? "-last" : "") +
+                                         (humans > 1 ? "-hot" : "");
+                if (auditPictures && k == 40) auditShotName_ = stem + ".bmp";
+                // The person's first turn, and one later on; the first
+                // end-of-hand box (and the hot-seat cover).
+                if (auditPictures && table_->auditPersonTurn() &&
+                    ((auditTurnShots_ == 0 && k >= 20) || (auditTurnShots_ == 1 && k >= auditTurnK_ + 400))) {
+                    auditShotName_ = stem + "-turn" + std::to_string(++auditTurnShots_) + ".bmp";
+                    auditTurnK_ = k;
+                }
+                if (auditPictures && !auditPauseShot_ &&
+                    (phase == "end-of-hand box" || phase == "pass-the-screen cover")) {
+                    auditPauseShot_ = true;
+                    auditShotName_ = stem + (phase == "end-of-hand box" ? "-pause.bmp" : "-cover.bmp");
+                }
+                if (auditPictures && phase == "result box" && auditResultShot_ != k - 1) {
+                    if (auditResultShot_ < 0) auditShotName_ = stem + "-result.bmp";
                     auditResultShot_ = k;
                 }
                 return false;
@@ -527,6 +544,8 @@ void App::auditStep() {
                 }
                 if (k > 1 && !table_) return true;
                 if (table_) audit::setContext(auditBase_ + ": " + table_->auditPhase());
+                if (auditPictures && table_ && (k == 30 || k == 300 || k == 900))
+                    auditShotName_ = g->id + "-tutorial-" + std::to_string(k) + ".bmp";
                 return k > 4000;
             });
         }
