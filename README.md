@@ -10,8 +10,8 @@ deal. Every game has a step-by-step tutorial for anyone new to it.
 
 ![The Card Table launcher](docs/screenshot.png)
 
-> **Status: beta.** All forty-five games are complete and tested. There are no
-> release packages yet; build from source (see below).
+> **Status: beta.** All forty-five games are complete and tested. The
+> version number is `0.<build>`.
 
 ## Features
 
@@ -86,7 +86,30 @@ Each game's page gives its full rules, how to play it on screen, its rule
 options, how its computer players play, and where Card Table departs from
 its source. The same rules are shown in the program under **How to play**.
 
-## Getting started
+## Download and install
+
+Release packages are on the
+[Releases page](https://github.com/derfsss/card-table/releases).
+
+| System | Package | Requirements |
+|---|---|---|
+| Windows 10 / 11 (64-bit) | `CardTable-windows.zip` | none (all libraries included) |
+| Linux (x86-64) | `card-table-linux-x86_64.tar.gz` | SDL 3.2 or newer (e.g. Debian/Ubuntu package `libsdl3-0`) |
+| AmigaOS 4.1 | `CardTable-amigaos4.lha` | none (SDL 3 is built in) |
+
+- **Windows:** unpack the zip anywhere and run `CardTable.exe` from the
+  `CardTable` folder.
+- **Linux:** unpack the archive and run `./cardtable` from the `card-table`
+  folder.
+- **AmigaOS 4:** double-click `Install-CardTable` to install the game in a
+  drawer you choose (an update keeps your saves, settings and card backs),
+  or copy the `CardTable` drawer anywhere and double-click the `CardTable`
+  icon.
+
+The program and its `assets` folder must stay together. Only one copy of
+Card Table runs at a time.
+
+## How to play
 
 ### The launcher
 
@@ -193,7 +216,7 @@ A picture about 256 x 368 pixels, or larger in the same shape, looks best.
 | Mouse wheel, Up/Down, Page Up/Page Down | Scroll the rules |
 | F11 | Toggle full screen |
 
-### The program folder, saves and settings
+### Saves and settings
 
 The program folder holds only the program and its icon, with four folders
 beside them:
@@ -217,18 +240,17 @@ folder can't be written to (for example, installed read-only on Linux), these
 folders are made in the user's folder instead (`%APPDATA%\Card Table\`,
 `~/.local/share/Card Table/` or `ENVARC:Card Table/`).
 
-Only one copy of Card Table runs at a time.
-
 ## Building from source
 
 Card Table needs a C++20 compiler, CMake 3.20 or newer and SDL 3.2 or
-newer. Its shared game library,
-[tabletop-kit](https://github.com/derfsss/tabletop-kit), is a git submodule:
+newer. The code it shares with other board and card games,
+[tabletop-kit](https://github.com/derfsss/tabletop-kit), is a git submodule,
+so clone with `--recurse-submodules` (or run `git submodule update --init`
+in an existing clone).
 
 ```sh
-git clone https://github.com/derfsss/card-table.git
+git clone --recurse-submodules https://github.com/derfsss/card-table.git
 cd card-table
-git submodule update --init
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ./build/cardtabletests          # rule tests and computer-player test games
@@ -238,69 +260,14 @@ cmake --build build
 The build puts the program in its own folder, `build/CardTable/`, with its
 icon and `assets` folder: that folder is the whole program, ready to copy.
 
-- **Windows:** build with MSYS2 (UCRT64) and its `mingw-w64-ucrt-x86_64-gcc`,
-  `mingw-w64-ucrt-x86_64-cmake` and `mingw-w64-ucrt-x86_64-ninja` packages.
-  The build downloads the SDL 3.4.20 source (checked against its SHA-256)
-  and links it, with the C++ runtime, into `CardTable.exe`, so the program
-  needs no DLLs. To build offline, unpack `SDL3-3.4.20.tar.gz` and pass
-  `-DFETCHCONTENT_SOURCE_DIR_SDL3=<that folder>`.
-- **Linux:** on Debian or Ubuntu, install `cmake`, `g++`, `ninja-build` and
-  `libsdl3-dev`.
-- **AmigaOS 4:** cross-compile in the `walkero/amigagccondocker:os4-gcc15`
-  Docker image with the toolchain file from the kit:
+[`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) has the full instructions for
+Windows (MSYS2), Linux and AmigaOS 4 (cross-compiled with Docker), the tests
+and test options, and the project layout.
+[`docs/DESIGN.md`](docs/DESIGN.md) describes how the program is built.
 
-  ```sh
-  cmake -S . -B build-os4 -DCMAKE_TOOLCHAIN_FILE=kit/cmake/amigaos4.cmake -DCMAKE_BUILD_TYPE=Release
-  cmake --build build-os4
-  ```
+## Known limitations
 
-`-DCARDTABLE_HEADLESS=ON` builds only the rules engine and the tests,
-without SDL.
-
-### Tests
-
-`cardtabletests [games] [game-id]` runs every game's rule tests, then plays
-`games` test games (default 6) for each number of players and each rule
-option. A test game plays computer players against each other, with a
-random clicker in one seat, and checks that every move is legal, that no
-player can see hidden cards, that saved games load exactly, and that every
-game ends. Given a game id, only that game is tested.
-
-The tests run on every processor at once (`CT_JOBS=n` sets how many
-threads), and the games and tests are compiled optimised even in a Debug
-build, so the whole run takes well under a minute.
-
-The program also has options for testing:
-
-| Option | Effect |
-|---|---|
-| `--demo GAME SEED [SPEED]` | Watch computer players (speed 3 is Instant) |
-| `--play GAME SEED [PLAYERS]` | Play straight away against computer players |
-| `--tutorial GAME [N]` | Start the tutorial, pressing Next or Do it for me N times |
-| `--shot FILE SECONDS` | Save a screenshot (BMP) after SECONDS and quit |
-| `--mouse "STEPS"` | Scripted mouse, one step a frame: `m X Y` move, `d X Y` press, `u X Y` release, `w SECONDS` wait (logical 1280 x 720 positions) |
-| `--prefs FOLDER` | Keep the saves and settings folders in FOLDER |
-
-A build with `-DCARDTABLE_TEXT_AUDIT=ON` adds `--audit FOLDER`. It visits
-every screen of every game with the longest names allowed, and reports any
-text that goes past its box, off the screen or under something else. See
-[docs/text-audit.md](docs/text-audit.md).
-
-### Project layout
-
-| Path | Contents |
-|---|---|
-| `src/cards/` | Cards, the `Match` interface every game implements, saves, table layout |
-| `src/families/` | Code shared within a family (tricks, rummy, solitaire, shedding) |
-| `src/games/` | One file per game, and the game list |
-| `src/ui/` | The launcher, the table screen, settings and the tutorial |
-| `tests/` | The test runner and each game's rule tests |
-| `docs/rules/` | Each game's rules page, also shown in the program |
-| `docs/DESIGN.md` | How the program is built: the `Match` interface, settings, tutorials |
-| `docs/text-audit.md` | The text audit: checking every text stays in its box |
-| `tools/` | Scripts that generate the card art, the icon and the sound effects |
-| `packaging/` | The program icon for each system (from `tools/art/make_icon.py`) |
-| `kit/` | tabletop-kit (submodule) |
+- Network play is not available yet; every player plays at one screen.
 
 ## Rules sources
 
